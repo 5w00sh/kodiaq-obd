@@ -5,7 +5,7 @@
 const RoadPrivacy = (() => {
   const RAD = Math.PI / 180;
   const SERVICES = [
-    {host: 'tile.openstreetmap.org', name: 'OpenStreetMap map tiles', receives: 'The map tiles you look at (their numbers reveal the area on screen, roughly 1 km at city zoom, finer when zoomed in) plus your IP address.', when: 'Trip map when online; Roads "Street map background" only if you tick it. Off-line or unticked: nothing is sent.', kind: 'automatic'},
+    {host: 'tile.openstreetmap.org', name: 'OpenStreetMap map tiles', receives: 'The map tiles you look at (their numbers reveal the area on screen, roughly 1 km at city zoom, finer when zoomed in) plus your IP address.', when: 'Trip map when online; the Roads street map only after you agree once (Roads > More switches it off). Off-line or declined: nothing is sent.', kind: 'automatic'},
     {host: 'overpass-api.de', name: 'OpenStreetMap data (Overpass): speed limits and street names', receives: 'Rounded map-area bounds of about 2 km squares (never your route or exact position) plus your IP address.', when: 'Speed limits while GPS is on during a drive; street names once per area after you agree.', kind: 'automatic'},
     {host: 'api.open-meteo.com', name: 'Open-Meteo weather', receives: 'Your position rounded to about 1 km, once at the start of a trip, plus your IP address.', when: 'Once per trip while online.', kind: 'automatic'},
     {host: 'www.fixmystreet.com', name: 'FixMyStreet / council report links', receives: 'The coordinates of the defect you chose to report (at the precision you set), when you open the link.', when: 'Only when you tap a report link. Nothing is submitted for you.', kind: 'you-open'},

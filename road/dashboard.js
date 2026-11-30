@@ -1,6 +1,6 @@
 const RoadDashboard=(()=>{
   let root, worker, serial=0, refreshTimer, generation=0, renderId=0;
-  let cachedFilter=null, cachedRows=[], journeys=[], segments=[], map, tiles, layer, selected=null, active=false;
+  let mapReady=false,cachedFilter=null, cachedRows=[], journeys=[], segments=[], map, tiles, layer, selected=null, active=false;
   const pending=new Map(), el=id=>document.getElementById('roads-'+id);
   const palette={good:'#29b89a',fair:'#e4b343',poor:'#df665f',unknown:'#8797a5',blue:'#4b91cd'};
   const fmt=t=>new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
@@ -31,7 +31,7 @@ const RoadDashboard=(()=>{
       <div class="atlas">
         <header class="atlas-head"><div><h2>Roads</h2><p class="roads-summary"><span id="roads-count">—</span> journeys · <span id="roads-distance">—</span> surveyed · condition <b id="roads-score">—</b>/100</p></div><button id="roads-import">Import</button></header>
         <input hidden id="roads-csv" type="file" accept=".csv,text/csv" multiple>
-        <section class="atlas-map"><div id="roads-map" aria-label="Interactive survey map"></div><label class="map-view"><span class="sr">Map view</span><select id="roads-mode"></select></label></section>
+        <section class="atlas-map"><div id="roads-map" aria-label="Interactive survey map"></div><p id="roads-mapnote" class="map-note" hidden></p><div id="roads-consent" class="map-consent" hidden><p>Show a street map behind your journeys? The map pictures come from OpenStreetMap, which can see which map areas you view and your IP address. Your journeys stay on this device.</p><div class="atlas-actions"><button id="roads-consent-yes">Show street map</button><button id="roads-consent-no">Not now</button></div></div><label class="map-view"><span class="sr">Map view</span><select id="roads-mode"></select></label></section>
         <p id="roads-legend"></p>
         <section class="atlas-panel" id="roads-detail" aria-live="polite"></section>
         <section class="atlas-panel" id="roads-hier" aria-live="polite"></section>
@@ -65,11 +65,9 @@ const RoadDashboard=(()=>{
     setInterval(()=>{if(!visible())return;for(const b of root.querySelectorAll('#roads-area-report,#roads-register,.report-start')){b.disabled=RoadEvidence.driving();b.title=b.disabled?'Park and stop the connection to report.':'';}},300);
     el('prev').onclick=()=>listSegments(Math.max(0,offset-100));el('next').onclick=()=>listSegments(offset+100);
     el('inspect').onchange=()=>{if(el('inspect').value==='')return;const s=segments[+el('inspect').value];detail(s);map.fitBounds(s.coords,{padding:[30,30],maxZoom:17});};
-    el('basemap').onchange=()=>{
-      if(!map)return;
-      if(tiles){tiles.remove();tiles=null;}
-      if(el('basemap').checked)tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors',keepBuffer:1}).addTo(map);
-    };
+    el('basemap').onchange=()=>chooseBasemap(el('basemap').checked);
+    el('consent-yes').onclick=()=>chooseBasemap(true);el('consent-no').onclick=()=>chooseBasemap(false);
+    window.addEventListener('online',mapNote);window.addEventListener('offline',mapNote);
     const namesBtn=()=>{el('names-toggle').textContent=store.get('nameLookup',null)===true?'Turn off automatic street names':'Turn on automatic street names';};
     el('names-toggle').onclick=()=>{const on=store.get('nameLookup',null)!==true;store.set('nameLookup',on);namesBtn();if(on)autoNames(cachedRows);else setNamesNote('Street names: automatic lookup is off.');};namesBtn();
     el('priv-toggle').onclick=()=>{RoadPrivacy.setEnabled(!RoadPrivacy.info().enabled);privacyUi();};
@@ -178,6 +176,28 @@ const RoadDashboard=(()=>{
     listSegments(0);selected=null;detail(null);rank();buildRanking(js);
     if(!id&&!from&&!to)autoNames(rows);
     draw(); if(!fitted && js.length){fit();fitted=true;}
+    loaded=true;mapNote();centreOnDevice();
+  }
+  // ---- street map: asked once, remembered ('roadsBasemap' true/false); offline and empty states explained on the map ----
+  let tileOk=0,tileErr=0,located=false,loaded=false;
+  function chooseBasemap(on){
+    store.set('roadsBasemap',!!on);el('basemap').checked=!!on;el('consent').hidden=true;
+    if(!map)return;
+    if(tiles){tiles.remove();tiles=null;}
+    if(on){tileOk=0;tileErr=0;tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors',keepBuffer:1}).addTo(map);
+      tiles.on('tileload',()=>{tileOk++;mapNote();});tiles.on('tileerror',()=>{tileErr++;mapNote();});}
+    mapNote();
+  }
+  function mapNote(){
+    const n=el('mapnote');if(!n)return;const offline=navigator.onLine===false||(tileErr>=3&&tileOk===0),on=store.get('roadsBasemap',null)===true,notes=[];
+    if(loaded&&!journeys.length)notes.push('No journeys yet. Turn on Road recording and drive, or tap Import. Journeys saved by earlier versions appear here automatically.');
+    if(on&&offline)notes.push('Street map unavailable offline. Your journeys are shown without it.');
+    n.textContent=notes.join(' ');n.hidden=!notes.length;
+  }
+  function centreOnDevice(){
+    if(located||journeys.length||!navigator.geolocation)return;located=true;      // once per visit, only when there is nothing of yours to show; the browser asks for permission
+    const go=()=>navigator.geolocation.getCurrentPosition(p=>{if(map&&!journeys.length)map.setView([p.coords.latitude,p.coords.longitude],14);},()=>{},{timeout:8000,maximumAge:600000});
+    if(navigator.permissions&&navigator.permissions.query)navigator.permissions.query({name:'geolocation'}).then(r=>{if(r.state!=='denied')go();},go);else go();
   }
   let offset=0;
   function listSegments(start){
@@ -368,8 +388,10 @@ const RoadDashboard=(()=>{
       if(!root)initialise();
       await MapUI.loadLeaflet();
       if(!map){map=L.map(el('map'),{preferCanvas:true,scrollWheelZoom:false}).setView([54,-3],6);layer=L.layerGroup().addTo(map);map.on('moveend',draw);map.on('click',selectMap);}
-      map.invalidateSize();await refresh();
+      map.invalidateSize();
+      if(!mapReady){mapReady=true;const pref=store.get('roadsBasemap',null);el('basemap').checked=pref===true;if(pref===true)chooseBasemap(true);else if(pref==null)el('consent').hidden=false;}
+      await refresh();
     }catch(e){fail(e);}
   }
-  return {open};
+  return {open,get map(){return map;}};
 })();

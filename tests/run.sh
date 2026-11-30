@@ -47,5 +47,6 @@ python3 test_units.py
 python3 test_speed_unit.py
 python3 test_road_rankings.py
 python3 test_privacy.py
+python3 test_roads_map.py
 python3 ../tools/privacy_audit.py --tree
 [ -n "$FAST" ] || python3 test_engine_cycle.py

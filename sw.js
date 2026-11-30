@@ -1,7 +1,7 @@
 // Offline cache: network-first, falls back to cache (so it opens with no signal in the car).
 // OWNERSHIP: this worker may only create and delete caches named exactly kodiaq-obd-v<digits> (see OWN). The sibling app
 // (Kodiaq Intelligence V2) uses kodiaq-intelligence-v2-shell-*; neither pattern can match the other, and tests/test_sw_isolation.cjs proves it.
-const C = 'kodiaq-obd-v29';
+const C = 'kodiaq-obd-v30';
 const OWN = /^kodiaq-obd-v\d+$/;
 const FILES = ['./', './index.html', './manifest.json', './icon.svg', './vendor/leaflet.js', './vendor/leaflet.css',   // vendored Leaflet: the map works offline (tiles are never cached)
   './road/analytics.js', './road/csv.js', './road/sensors.js', './road/storage.js', './road/worker.js',

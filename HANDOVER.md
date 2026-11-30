@@ -80,3 +80,9 @@ Real export (19 journeys, 17,111 rows): the old rule (vPp >= 4 m/s2 AND jerkMax 
 - Synthetic coordinates only: fictional anchor 54.0,-2.0; Avonmouth/Thornbury as public authority-lookup fixtures (`tools/privacy_allow_coords.json`). Real-data tests need `KODIAQ_REAL_CSV`; no default path.
 - Release gate: `tools/privacy_audit.py --tree` (in `tests/run.sh`); before publishing also `--history <range> --authors`; private terms/points via `KODIAQ_PRIVATE_TERMS` / `KODIAQ_PRIVATE_POINTS` (files outside the repo).
 - Known, owner-accepted (30 Nov): OLD published commits (and V2's) still carry the personal author email and a few historical test coordinates/paths; history is NOT rewritten. All new commits use the GitHub noreply identity. V2 must adopt privacy.js, the zones logic and the audit gate.
+
+## v6.7.2 - Roads opens as a street map (usability correction, 30 Nov 2026)
+- First visit to Roads asks ONCE (inline card on the map, plain words: OpenStreetMap sees the areas you view + IP; journeys stay on the device). Answer stored as `kobd_roadsBasemap` (true/false); no re-asking. Roads > More keeps the one existing switch. No tile request before consent (test).
+- Centring: on the recorded journeys when any exist; otherwise on the device at zoom 14 if the browser grants location (asked at most once per visit, never stored or sent); otherwise the neutral UK view.
+- Offline/tile failure: plain note on the map, journeys and Condition/Change/Defects overlays unchanged. No journeys: note explains Road recording / Import.
+- Legacy recordings: NO manual re-import is needed. `refresh()` merges stored trips (route outlines in `kobd_trips`, captured to outlines) and road-DB recordings; proved in `test_roads_map.py` (a stored trip + a road recording appear as 2 journeys, map centred on them). Journeys recorded before road recording existed and without a stored route cannot be placed (no GPS saved).
