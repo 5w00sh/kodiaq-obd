@@ -1369,7 +1369,7 @@ async function loop(){
 // =====================================================================
 // HEALTH SCAN + LEARNING MODE
 // =====================================================================
-const APP_VERSION = '6.1.7';
+const APP_VERSION = '6.1.7-rollback';
 // confident decoders for standard mode-01 PIDs (anything else is stored as raw hex)
 const DEC = {
   '04':['Engine load','%',b=>b[0]*100/255], '05':['Coolant','°C',b=>tempC(b[0])], '0B':['Intake manifold pressure','kPa',b=>b[0]],
@@ -2275,7 +2275,7 @@ const RR = (function(){
   document.addEventListener('visibilitychange', markOff); window.addEventListener('blur', () => { blurred = true; markOff(); }); window.addEventListener('focus', () => { blurred = false; markOff(); }); window.addEventListener('pagehide', markOff);
   const ST = (n, m) => { const d = db; return d.transaction(n, m || 'readonly'); };
   const open = () => db ? Promise.resolve(db) : new Promise((res, rej) => {
-    const r = indexedDB.open(KP + 'road', 1);
+    const r = indexedDB.open(KP + 'road');     // rollback build: open whatever version exists (a phone that already upgraded to v3 must still open); a fresh install still creates the v1 stores below
     r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('trips', {keyPath: 'id'}); d.createObjectStore('chunks', {keyPath: ['tripId', 'i']}); d.createObjectStore('noise', {keyPath: 'id'}); };
     r.onsuccess = () => { db = r.result; res(db); }; r.onerror = () => rej(r.error); });
   const rq = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
