@@ -7,12 +7,13 @@ const FILES = ['./', './index.html', './manifest.json', './icon.svg', './vendor/
   './road/analytics.js', './road/csv.js', './road/sensors.js', './road/storage.js', './road/worker.js',
   './road/dashboard.css', './road/dashboard.js', './road/authority.js', './road/evidence.js', './road/report-ui.js', './road/authorities.json.gz', './road/BOUNDARIES.txt',
   './road/fuel.js', './road/routing.js', './road/units.js', './road/rankings.js', './road/events.js', './road/names.js', './road/privacy.js'];           // Kodiaq Intelligence modules (plain JS, no build)
-self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).catch(()=>{})); });   // no skipWaiting here: the page offers the update and sends SKIP_WAITING when the user taps
+self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).catch(()=>{})); });   // 'reload': never precache a copy the browser's HTTP cache still thinks is fresh (Pages sends max-age=600), or a new worker could store OLD scripts   // no skipWaiting here: the page offers the update and sends SKIP_WAITING when the user taps
 self.addEventListener('message', e => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => OWN.test(k) && k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;   // never touch weather/map look-ups
-  e.respondWith(fetch(e.request).then(r => {
+  // 'no-cache' = always revalidate with the server, so the shell and its scripts always come from the same release (never a fresh index.html with 10-minute-old scripts)
+  e.respondWith(fetch(new Request(e.request.url, {cache: 'no-cache', credentials: e.request.credentials})).then(r => r.redirected ? fetch(e.request) : r).then(r => {
     if (r.ok && r.type === 'basic') { const copy = r.clone(); caches.open(C).then(c => c.put(e.request, copy)); }
     return r;
   }).catch(() => caches.open(C).then(c => c.match(e.request)).then(m => m || caches.open(C).then(c => c.match('./index.html')))));   // only OUR cache: never serve a sibling's entries
