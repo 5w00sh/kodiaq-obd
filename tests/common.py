@@ -40,6 +40,8 @@ def app(viewport=(412, 915), mock=True, splash=False, theme=None, gps=None, net=
         c.route("**/*", _route)
         if not splash:   # splash is shown once a day: mark it as already seen so it never covers the buttons
             c.add_init_script("try{ if(!localStorage.getItem('kobd_splashDay')) localStorage.setItem('kobd_splashDay', new Date().toLocaleDateString('sv')); }catch(e){}")
+        if __import__("os").environ.get("KOBD_UNITS"):   # run any test in 'metric' or 'imperial' display units (default: the app's own default, imperial)
+            c.add_init_script(f"try{{ localStorage.setItem('kobd_units', JSON.stringify('{__import__('os').environ['KOBD_UNITS']}')); }}catch(e){{}}")
         if theme:        # force a theme mode for the run
             c.add_init_script(f"try{{ localStorage.setItem('kobd_themeMode', '{theme}'); }}catch(e){{}}")
         page = c.new_page()
@@ -63,7 +65,7 @@ def check(cond, msg):
 
 
 # --- shared GPS test fixtures ---------------------------------------------------------------
-LAT0, LON0 = 51.4545, -2.5879
+LAT0, LON0 = 54.0000, -2.0000
 def overpass_fixture():
     """Two roads running north along the mock vehicle's line: a 30 mph road for the first ~150 m, then a 60 mph road."""
     d = lambda m: LAT0 + m / 111320

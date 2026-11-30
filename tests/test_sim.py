@@ -113,7 +113,7 @@ with app(viewport=(412, 915), mock=False) as page:
 
     # ---------- replay ----------
     rows = ["t,speed,rpm,throttle,load,coolant,oil,iat,amb,volt,lph,mpgTrip,egt,dpfTrig,regen,fuel,gpsKmh,alt,lat,lon"]
-    dist, lat0, lon0, km = 0.0, 51.50, -2.60, 0.0
+    dist, lat0, lon0, km = 0.0, 54.05, -2.01, 0.0
     for i in range(600):
         v = 0 if i < 20 else min(80, (i - 20) * 80 / 30) if i < 50 else 80 if i < 560 else max(0, 80 - (i - 560) * 2)
         km += v / 3600

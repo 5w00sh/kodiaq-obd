@@ -15,6 +15,9 @@ def wait(page, expr, t=20000): page.wait_for_function(expr, timeout=t)
 def connect(page):
     page.click("#btnConnect"); wait(page, "document.getElementById('status').textContent.includes('Connected')")
 def txt(page, sel): return " ".join(page.inner_text(sel).split())
+import os
+METRIC = os.environ.get("KOBD_UNITS") == "metric"      # same assertions in either display unit: the stored 45.0 mpg trip reads 45.0 mpg or 6.3 L/100 km; 360 miles of range reads 360 mi or 579 km
+AVG, RANGE = ("6.3", str(round(360 * 1.609344))) if METRIC else ("45.0", str(round(62*58/100/0.1)))
 TRIPS = [{"date": f"2026-11-{i:02d}T08:00:00Z", "miles": 12.0, "litres": 1.2, "mpg": 45.5 - i*0.1, "per10": 1, "score": 80} for i in range(1, 6)]
 
 FIT = """() => {   // no scroll, nothing off screen, no truncated labels, hint above the grid
@@ -60,7 +63,7 @@ for theme in ("night", "day"):
             if theme == "night": page.screenshot(path=str(OUT / f"v604-idle-{w}x{h}.png"))
             check(all(txt(page, f"#t_{n} .val").startswith("–") for n in ("speed", "rpm", "mpgInst", "lph", "coolant", "oil")), f"{theme} {w}x{h} on load: live tiles are –")
             check(page.is_visible("#t_range") and "last known" in txt(page, "#t_range .lab").lower() and page.inner_text("#t_range .num").isdigit(), f"{theme} {w}x{h} range kept, labelled: {txt(page, '#t_range .lab')} / {txt(page, '#t_range .val')}")
-            check("last trip" in txt(page, "#t_mpgTrip .lab").lower() and txt(page, "#t_mpgTrip .val").startswith("45.0"), f"{theme} {w}x{h} trip average kept, labelled: {txt(page, '#t_mpgTrip .lab')} {txt(page, '#t_mpgTrip .val')}")
+            check("last trip" in txt(page, "#t_mpgTrip .lab").lower() and txt(page, "#t_mpgTrip .val").startswith(AVG), f"{theme} {w}x{h} trip average kept, labelled: {txt(page, '#t_mpgTrip .lab')} {txt(page, '#t_mpgTrip .val')}")
             page.click("#btnBig"); page.wait_for_timeout(500)
             bad = page.evaluate(FIT); check(not bad, f"{theme} {w}x{h} idle + Big mode: fits" + ("" if not bad else ": " + "; ".join(bad)))
             if theme == "night": page.screenshot(path=str(OUT / f"v604-idle-big-{w}x{h}.png"))
@@ -74,9 +77,9 @@ for theme in ("night", "day"):
             check(page.is_visible("#emptyHint"), f"{theme} {w}x{h} hint is back after Stop")
             vals = {n: txt(page, f"#t_{n} .val") for n in ("speed", "rpm", "mpgInst", "lph", "coolant", "oil", "score")}
             check(all(v.startswith("–") for v in vals.values()), f"{theme} {w}x{h} after Demo stops: live tiles –  {vals}")
-            check(txt(page, "#t_mpgTrip .val").startswith("45.0") and "last trip" in txt(page, "#t_mpgTrip .lab").lower(), f"{theme} {w}x{h} after Demo: trip average is the saved trip's, not the demo's: {txt(page, '#t_mpgTrip .val')}")
+            check(txt(page, "#t_mpgTrip .val").startswith(AVG) and "last trip" in txt(page, "#t_mpgTrip .lab").lower(), f"{theme} {w}x{h} after Demo: trip average is the saved trip's, not the demo's: {txt(page, '#t_mpgTrip .val')}")
             check(txt(page, "#t_cost .val").startswith("£1.74") or not page.is_visible("#t_cost"), f"{theme} {w}x{h} after Demo: trip cost is the saved trip's: {txt(page, '#t_cost .val')}")
-            check(txt(page, "#t_range .num") == str(round(62*58/100/0.1)) and "last known" in txt(page, "#t_range .lab").lower(), f"{theme} {w}x{h} after Demo: range from the last real level: {txt(page, '#t_range .val')}")
+            check(txt(page, "#t_range .num") == RANGE and "last known" in txt(page, "#t_range .lab").lower(), f"{theme} {w}x{h} after Demo: range from the last real level: {txt(page, '#t_range .val')}")
             check(len(ls(page, "trips")) == ntrips, f"{theme} {w}x{h} demo saved no trip")
             bad = page.evaluate(FIT); check(not bad, f"{theme} {w}x{h} after Stop: fits" + ("" if not bad else ": " + "; ".join(bad)))
             check(not page.errors, f"{theme} {w}x{h} no JS errors" + ("" if not page.errors else ": " + "; ".join(page.errors)))

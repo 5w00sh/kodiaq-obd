@@ -1,0 +1,68 @@
+{
+ "fastest": {
+  "order": [
+   "rough",
+   "unknown",
+   "smooth"
+  ],
+  "basis": "fastest",
+  "notes": []
+ },
+ "shortest": {
+  "order": [
+   "rough",
+   "unknown",
+   "smooth"
+  ],
+  "basis": "shortest",
+  "notes": []
+ },
+ "smoothest": {
+  "order": [
+   "smooth",
+   "rough",
+   "unknown"
+  ],
+  "basis": "smoothest",
+  "notes": []
+ },
+ "cheapest": {
+  "order": [
+   "rough",
+   "unknown",
+   "smooth"
+  ],
+  "basis": "fastest (fuel cost cannot be compared: a prediction is missing)",
+  "notes": [
+   "Cost ranking needs a validated fuel prediction for every route."
+  ]
+ },
+ "balanced": {
+  "order": [
+   "rough",
+   "unknown",
+   "smooth"
+  ],
+  "basis": "balanced",
+  "notes": [
+   "Balanced ranking skipped: cost, quality (insufficient evidence)."
+  ]
+ },
+ "quality": {
+  "smooth": {
+   "surveyed": 100,
+   "score": 71.4,
+   "low": 0
+  },
+  "rough": {
+   "surveyed": 100,
+   "score": 45.5,
+   "low": 100
+  },
+  "unknown": {
+   "surveyed": 0,
+   "score": null,
+   "low": 0
+  }
+ }
+}

@@ -1,0 +1,12 @@
+Source: Office for National Statistics licensed under the Open Government Licence v.3.0
+Office for National Statistics, Counties and Unitary Authorities (December 2025) Boundaries UK BGC.
+Source: https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/Counties_and_Unitary_Authorities_December_2025_Boundaries_UK_BGC/FeatureServer/0
+Contains National Statistics data © Crown copyright and database right 2025.
+Contains OS data © Crown copyright and database right 2025.
+Source data licensed under the Open Government Licence v3.0:
+https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+
+The offline lookup contains 218 polygons/multipolygons identified by CTYUA25CD and CTYUA25NM. The public service returned WGS84 geometry generalised with maxAllowableOffset=0.0002 and geometryPrecision=5. Rings include holes. Bounding boxes accelerate point lookup. Geographical jurisdiction is a suggestion only; private roads, strategic roads and boundary changes require verification.
+
+FixMyStreet coordinate link parameters: https://github.com/mysociety/fixmystreet/blob/master/perllib/FixMyStreet/App/Controller/Location.pm
+The public GET form accepted latitude and longitude. No Open311 write credentials, submission endpoint or bulk reporting integration is used. Review is local. External services may change or be unavailable.

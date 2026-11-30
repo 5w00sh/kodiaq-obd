@@ -18,7 +18,12 @@ JS = """() => {
   if (lim.classList.contains('show')) {
     const sp = document.getElementById('t_speed').getBoundingClientRect(), lr0 = lim.getBoundingClientRect(), sr = lim.querySelector('small').getBoundingClientRect(), lr = sr.width ? {left:Math.min(lr0.left,sr.left), right:Math.max(lr0.right,sr.right), top:lr0.top, bottom:Math.max(lr0.bottom,sr.bottom)} : lr0, v = document.querySelector('#t_speed .val');
     if (lr.left < sp.left || lr.right > sp.right + 1 || lr.top < sp.top || lr.bottom > sp.bottom + 1) bad.push('limit roundel outside the speed tile');
-    for (const n of [v.firstChild, v.querySelector('.unit')]) { const r = document.createRange(); r.selectNode(n); const b = r.getBoundingClientRect();
+    // The digits are compared by their VISIBLE INK, not the font's content box (a 104 px font has a 141 px tall box that reaches far below the glyphs): left/right keep the full box (conservative),
+    // top/bottom come from the glyph metrics. The unit label is still compared by its box.
+    const ink = n => { const r = document.createRange(); r.selectNode(n); const b = r.getBoundingClientRect(); if (n.nodeType !== 3) return b;
+      const cs = getComputedStyle(n.parentElement), c = document.createElement('canvas').getContext('2d'); c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; const m = c.measureText(n.textContent.trim());
+      const top = b.top + m.fontBoundingBoxAscent - m.actualBoundingBoxAscent, bottom = b.top + m.fontBoundingBoxAscent + m.actualBoundingBoxDescent; return {left: b.left, right: b.right, top, bottom, width: b.width}; };
+    for (const n of [v.firstChild, v.querySelector('.unit')]) { const b = ink(n);
       if (b.width && b.right > lr.left + 1 && b.left < lr.right && b.bottom > lr.top && b.top < lr.bottom) bad.push('limit roundel overlaps the speed number'); }
     if (lim.querySelector('small').scrollHeight > lim.querySelector('small').clientHeight + 1) bad.push('limit caption clipped');
   }

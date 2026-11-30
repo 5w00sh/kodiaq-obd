@@ -73,8 +73,8 @@ with app(motion={"amp": 0.6}, gps=GPS, permissions=PERM) as page:
     check(not page.errors, "touched: no JS errors: " + "; ".join(page.errors))
 
 # ---------- 3. export: mountNoise, units, schema ----------
-def mkrows(t0, n=20): return [{"t": t0 + i * 1000, "lat": 51.5 + i * 1e-4, "lon": -2.6, "acc": 8, "speed": 50, "rpm": 1800, "n": 50, "vRms": 0.4, "vPp": 1.2, "jerkMax": 7.5, "rollRms": 3.5, "pitchRms": 2.1, "yawRms": 1, "gx": 1, "gy": 0, "gz": 9.8, "touched": i == 3} for i in range(n)]
-PUTN = "([id, tripId]) => new Promise(res => { const r = indexedDB.open(KP + 'road', 1); r.onsuccess = () => { const t = r.result.transaction('noise', 'readwrite'); t.objectStore('noise').put({id, t: id, tripId, rpm: 800, coolant: 85, n: 2, cols: 'dtMs,ax,ay,az,alpha,beta,gamma', bytes: 100, data: [20,1,0,9.8,0,0,0, 20,1,0,9.8,0,0,0]}); t.oncomplete = () => res(); }; })"
+def mkrows(t0, n=20): return [{"t": t0 + i * 1000, "lat": 54.05 + i * 1e-4, "lon": -2.01, "acc": 8, "speed": 50, "rpm": 1800, "n": 50, "vRms": 0.4, "vPp": 1.2, "jerkMax": 7.5, "rollRms": 3.5, "pitchRms": 2.1, "yawRms": 1, "gx": 1, "gy": 0, "gz": 9.8, "touched": i == 3} for i in range(n)]
+PUTN = "([id, tripId]) => new Promise(res => { const r = indexedDB.open(KP + 'road'); r.onsuccess = () => { const t = r.result.transaction('noise', 'readwrite'); t.objectStore('noise').put({id, t: id, tripId, rpm: 800, coolant: 85, n: 2, cols: 'dtMs,ax,ay,az,alpha,beta,gamma', bytes: 100, data: [20,1,0,9.8,0,0,0, 20,1,0,9.8,0,0,0]}); t.oncomplete = () => res(); }; })"
 with app(motion=True, gps=GPS, permissions=PERM) as page:
     page.on("dialog", lambda d: d.accept())
     page.evaluate("([a, b, c]) => RR.put(1000, a[0].t, a).then(() => RR.put(2000, b[0].t, b))", [mkrows(5_000_000), mkrows(9_000_000), 0])
@@ -121,16 +121,16 @@ for theme in ("night", "day"):
             check(not page.errors, "no JS errors")
 
 # ---------- 5. map: time overlap, View on map, sw update, missing Leaflet ----------
-def seg(t0, lat0, n=60): return [{"t": t0 + i * 1000, "lat": round(lat0 + i * 0.0002, 6), "lon": -2.6 + i * 0.0001, "acc": 8, "speed": 50, "rpm": 1800, "n": 50, "vRms": 0.4, "vPp": 1.2, "jerkMax": 7.5, "rollRms": 3, "pitchRms": 2, "yawRms": 1, "gx": 1, "gy": 0, "gz": 9.8, "touched": False} for i in range(n)]
+def seg(t0, lat0, n=60): return [{"t": t0 + i * 1000, "lat": round(lat0 + i * 0.0002, 6), "lon": -2.01 + i * 0.0001, "acc": 8, "speed": 50, "rpm": 1800, "n": 50, "vRms": 0.4, "vPp": 1.2, "jerkMax": 7.5, "rollRms": 3, "pitchRms": 2, "yawRms": 1, "gx": 1, "gy": 0, "gz": 9.8, "touched": False} for i in range(n)]
 T0 = 1_700_000_000_000
 MERGED = {"date": __import__("datetime").datetime.utcfromtimestamp(T0 / 1000).isoformat() + ".000Z", "miles": 5.0, "litres": 0.4, "mpg": 45.0, "per10": 1, "score": 80, "rr": T0 + 7, "end": T0 + 400_000}   # rr id matches NO road trip
 OLD = dict(MERGED, date=__import__("datetime").datetime.utcfromtimestamp((T0 + 5_000_000) / 1000).isoformat() + ".000Z", rr=None); OLD.pop("end")
 def setup(page):
     page.evaluate("([m, o]) => { store.set('trips', [o, m]); tripsCache = store.get('trips', []); renderLearned(); }", [MERGED, OLD])
     page.evaluate("RR.put(1, 1700000000000, [])")
-    for i, (t, la) in enumerate(((T0, 51.45), (T0 + 100_000, 51.47), (T0 + 250_000, 51.49))): page.evaluate("([id, t, r]) => RR.put(id, t, r)", [T0 + 10 + i, t, seg(t, la)]) if False else page.evaluate("([t, r]) => RR.put(t, t, r)", [t + 10, seg(t, la)])
+    for i, (t, la) in enumerate(((T0, 54.00), (T0 + 100_000, 54.02), (T0 + 250_000, 54.04))): page.evaluate("([id, t, r]) => RR.put(id, t, r)", [T0 + 10 + i, t, seg(t, la)]) if False else page.evaluate("([t, r]) => RR.put(t, t, r)", [t + 10, seg(t, la)])
     # old trip (no end): three segments chained inside the 10 min merge window
-    for t, la in ((T0 + 5_000_000, 51.45), (T0 + 5_100_000, 51.47)): page.evaluate("([t, r]) => RR.put(t, t, r)", [t + 10, seg(t, la)])
+    for t, la in ((T0 + 5_000_000, 54.00), (T0 + 5_100_000, 54.02)): page.evaluate("([t, r]) => RR.put(t, t, r)", [t + 10, seg(t, la)])
     page.evaluate("RR.del(1)")
 with app(viewport=(412, 915), mock=False, net={"tiles": True}) as page:
     setup(page); page.click('nav button[data-p="style"]'); page.wait_for_timeout(500)

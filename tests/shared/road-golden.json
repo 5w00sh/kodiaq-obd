@@ -1,0 +1,2539 @@
+{
+ "model": 1,
+ "scenarios": {
+  "speeds_and_drift": {
+   "segments": [
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 600
+  },
+  "opposite_directions": {
+   "segments": [
+    {
+     "dir": -1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": -1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": -1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": -1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": -1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": -1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": -1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": -1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": -1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": -1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": -1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": -1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 42
+    },
+    {
+     "dir": -1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 5
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 600
+  },
+  "parallel_22m": {
+   "segments": [
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 5
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 1200
+  },
+  "same_day_return": {
+   "segments": [
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 600
+  },
+  "deteriorating": {
+   "segments": [
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 60.6,
+     "trend": "Deteriorating",
+     "delta": -24,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 60.6,
+     "trend": "Deteriorating",
+     "delta": -24,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 60.6,
+     "trend": "Deteriorating",
+     "delta": -24,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 60.6,
+     "trend": "Deteriorating",
+     "delta": -24,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 60.6,
+     "trend": "Deteriorating",
+     "delta": -24,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 60.6,
+     "trend": "Deteriorating",
+     "delta": -24,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 60.6,
+     "trend": "Deteriorating",
+     "delta": -24,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 60.6,
+     "trend": "Deteriorating",
+     "delta": -24,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 60.6,
+     "trend": "Deteriorating",
+     "delta": -24,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 60.6,
+     "trend": "Deteriorating",
+     "delta": -24,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 60.6,
+     "trend": "Deteriorating",
+     "delta": -24,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 60.6,
+     "trend": "Deteriorating",
+     "delta": -24,
+     "confidence": "High",
+     "defects": [],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 60.6,
+     "trend": "Deteriorating",
+     "delta": -24,
+     "confidence": "High",
+     "defects": [],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 600
+  },
+  "improving": {
+   "segments": [
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 83.3,
+     "trend": "Improving",
+     "delta": 28,
+     "confidence": "High",
+     "defects": [
+      "Possible resurfacing"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 83.3,
+     "trend": "Improving",
+     "delta": 28,
+     "confidence": "High",
+     "defects": [
+      "Possible resurfacing"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 83.3,
+     "trend": "Improving",
+     "delta": 28,
+     "confidence": "High",
+     "defects": [
+      "Possible resurfacing"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 83.3,
+     "trend": "Improving",
+     "delta": 28,
+     "confidence": "High",
+     "defects": [
+      "Possible resurfacing"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 83.3,
+     "trend": "Improving",
+     "delta": 28,
+     "confidence": "High",
+     "defects": [
+      "Possible resurfacing"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 83.3,
+     "trend": "Improving",
+     "delta": 28,
+     "confidence": "High",
+     "defects": [
+      "Possible resurfacing"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 83.3,
+     "trend": "Improving",
+     "delta": 28,
+     "confidence": "High",
+     "defects": [
+      "Possible resurfacing"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 83.3,
+     "trend": "Improving",
+     "delta": 28,
+     "confidence": "High",
+     "defects": [
+      "Possible resurfacing"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 83.3,
+     "trend": "Improving",
+     "delta": 28,
+     "confidence": "High",
+     "defects": [
+      "Possible resurfacing"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 83.3,
+     "trend": "Improving",
+     "delta": 28,
+     "confidence": "High",
+     "defects": [
+      "Possible resurfacing"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 83.3,
+     "trend": "Improving",
+     "delta": 28,
+     "confidence": "High",
+     "defects": [
+      "Possible resurfacing"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 83.3,
+     "trend": "Improving",
+     "delta": 28,
+     "confidence": "High",
+     "defects": [
+      "Possible resurfacing"
+     ],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 83.3,
+     "trend": "Improving",
+     "delta": 28,
+     "confidence": "High",
+     "defects": [
+      "Possible resurfacing"
+     ],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 600
+  },
+  "stable": {
+   "segments": [
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": 0,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": 0,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": 0,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": 0,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": 0,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": 0,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": 0,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": 0,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": 0,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": 0,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": 0,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": 0,
+     "confidence": "High",
+     "defects": [],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": 0,
+     "confidence": "High",
+     "defects": [],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 600
+  },
+  "one_disturbed_day": {
+   "segments": [
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": -19,
+     "confidence": "High",
+     "defects": [
+      "Uneven surface candidate"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": -19,
+     "confidence": "High",
+     "defects": [
+      "Uneven surface candidate"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": -19,
+     "confidence": "High",
+     "defects": [
+      "Uneven surface candidate"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": -19,
+     "confidence": "High",
+     "defects": [
+      "Uneven surface candidate"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": -19,
+     "confidence": "High",
+     "defects": [
+      "Uneven surface candidate"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": -19,
+     "confidence": "High",
+     "defects": [
+      "Uneven surface candidate"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": -19,
+     "confidence": "High",
+     "defects": [
+      "Uneven surface candidate"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": -19,
+     "confidence": "High",
+     "defects": [
+      "Uneven surface candidate"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": -19,
+     "confidence": "High",
+     "defects": [
+      "Uneven surface candidate"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": -19,
+     "confidence": "High",
+     "defects": [
+      "Uneven surface candidate"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": -19,
+     "confidence": "High",
+     "defects": [
+      "Uneven surface candidate"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": -19,
+     "confidence": "High",
+     "defects": [
+      "Uneven surface candidate"
+     ],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Stable",
+     "delta": -19,
+     "confidence": "High",
+     "defects": [
+      "Uneven surface candidate"
+     ],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 600
+  },
+  "dissimilar_speeds": {
+   "segments": [
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "High",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 4,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "High",
+     "defects": [],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 600
+  },
+  "recurring_impact": {
+   "segments": [
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [
+      "Impact · pothole or drain cover uncertain",
+      "Recurring high-amplitude impact",
+      "Recurring impact candidate"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 2,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Moderate",
+     "defects": [],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 600
+  },
+  "speed_bump": {
+   "segments": [
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Possible speed bump"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": 71.4,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 600
+  },
+  "touched_rows": {
+   "segments": [
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 600
+  },
+  "poor_gps": {
+   "segments": [],
+   "uniqueMetres": 0
+  },
+  "few_samples": {
+   "segments": [
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 600
+  },
+  "missing_vrms": {
+   "segments": [
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 600
+  },
+  "tilted_phone": {
+   "segments": [
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [
+      "Sensor disturbance"
+     ],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 600
+  },
+  "hard_braking": {
+   "segments": [
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 50
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 42
+    },
+    {
+     "dir": 1,
+     "count": 1,
+     "score": null,
+     "trend": "Insufficient evidence",
+     "delta": null,
+     "confidence": "Low",
+     "defects": [],
+     "metres": 5
+    }
+   ],
+   "uniqueMetres": 600
+  }
+ }
+}

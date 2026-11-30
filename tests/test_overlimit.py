@@ -25,9 +25,11 @@ with app(mock=False) as page:
     # setting
     page.evaluate("localStorage.removeItem('kobd_overTol'); tolUi()")
     page.click('nav button[data-p="car"]')
-    check("+2 mph" in page.inner_text("#btnTol"), "default tolerance: " + page.inner_text("#btnTol"))
+    import os
+    T2 = "3 km/h" if os.environ.get("KOBD_UNITS") == "metric" else "2 mph"; T = "+" + T2      # the RULE stays 2 mph (OSM limits are mph); only its label converts (2 mph = 3 km/h)
+    check(T in page.inner_text("#btnTol"), "default tolerance: " + page.inner_text("#btnTol"))
     page.click("#btnTol"); a = page.inner_text("#btnTol"); page.click("#btnTol"); b = page.inner_text("#btnTol"); page.click("#btnTol"); c = page.inner_text("#btnTol")
-    check("10% + 2 mph" in a and "exact" in b and "+2 mph" in c.replace("10% + 2 mph", ""), f"the button cycles: {a} / {b} / {c}")
+    check("10% + " + T2 in a and "exact" in b and T in c.replace("10% + " + T2, ""), f"the button cycles: {a} / {b} / {c}")
     page.click("#btnTol"); page.click("#btnTol")
     check(json.loads(page.evaluate("localStorage.getItem('kobd_overTol')")) == "exact", "choice saved")
     page.evaluate("window.__forceOver = 'over'; overUpdate()"); r = page.evaluate("(() => { const t = document.getElementById('t_speed'), c = getComputedStyle(t); return {s: c.boxShadow, bg: c.backgroundColor, anim: c.animationName, tr: c.transitionProperty}; })()")
@@ -40,7 +42,7 @@ def drive(page, kmh, gps_acc=None):
 
 with app(gps={"permission": "granted"}, net={"overpass": overpass_fixture(), "weather": WEATHER}) as page:
     page.evaluate("localStorage.setItem('kobd_overTol', '\"p2\"'); tolUi(); __mock.cruise = 40; __mock.gps.speed = 6")
-    connect(page); wait(page, "document.querySelector('#limit .rnd').textContent === '30'", 30000)
+    connect(page); wait(page, "document.querySelector('#limit .rnd').textContent === '" + ("48" if __import__("os").environ.get("KOBD_UNITS") == "metric" else "30") + "'", 30000)      # a 30 mph OSM limit reads 48 on a metric roundel
     page.click('nav button[data-p="drive"]'); page.wait_for_timeout(300)
     drive(page, 40)                                                      # 24.9 mph: under
     page.wait_for_timeout(2500); check(cls(page) == [False, False], "24.9 mph in a 30: no highlight")

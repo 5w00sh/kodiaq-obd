@@ -78,11 +78,11 @@ with app(gps={"permission": "prompt", "promptAnswer": "allow"}, net={"overpass":
     # --- privacy + caching of the look-ups ---
     wx = [r for r in page.net["log"] if "open-meteo" in r["url"]]
     ov = [r for r in page.net["log"] if "overpass" in r["url"]]
-    check(len(wx) == 1 and "latitude=51.45&longitude=-2.59" in wx[0]["url"], "weather asked once, position rounded to 2 decimals: " + wx[0]["url"].split("?")[1][:40])
+    check(len(wx) == 1 and "latitude=54.00&longitude=-2.00" in wx[0]["url"], "weather asked once, position rounded to 2 decimals: " + wx[0]["url"].split("?")[1][:40])
     boxes = [r["body"] for r in ov]
-    check(len(boxes) == len(set(boxes)) and any("51.44,-2.61,51.46,-2.58" in b.replace("%2C", ",") for b in boxes), f"speed limits asked per map tile, never the same tile twice ({len(ov)} tiles: the one we were on + neighbours we drove towards)")
+    check(len(boxes) == len(set(boxes)) and any("54.00,-2.01,54.02,-1.98" in b.replace("%2C", ",") for b in boxes), f"speed limits asked per map tile, never the same tile twice ({len(ov)} tiles: the one we were on + neighbours we drove towards)")
     blob = json.dumps(page.net["log"])
-    check("51.4545" not in blob and "2.5879" not in blob, "no exact position ever sent to the look-up services")
+    check("54.0000" not in blob and "2.5879" not in blob, "no exact position ever sent to the look-up services")
     page.click("#btnStop"); page.wait_for_timeout(400)
     check(g("active()") == 0, "GPS watch cleared on Stop (battery)")
     check(not page.errors, "no JS errors" + ("" if not page.errors else ": " + "; ".join(page.errors)))

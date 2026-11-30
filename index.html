@@ -220,11 +220,11 @@ const KobdSim = SIM ? (function(){
   const drive = (t, m, t0, v) => { m.engine = t >= t0; m.cruise = m.engine ? v : 0; };
   const ramp = (t, t0, top) => Math.min(top, Math.max(0, (t - t0) * top / 60));
   const SCEN = {
-    school:   { name: 'Cold-start school run', dur: 900, desc: 'Cold engine, 25 mph stop-start, engine off after 14 min.',
+    school:   { name: 'Cold-start school run', dur: 900, desc: 'Cold engine, 25 mph (40 km/h) stop-start, engine off after 14 min.',
       init(m){ m.coolantC = 18; m.fuelPct = 62; m.fuelBurn = 0.15; },
       step(t, m){ const on = t >= 10 && t < 840, p = (t - 10) % 90; m.engine = on;
         m.cruise = !on ? 0 : p < 15 ? 40 * p / 15 : p < 50 ? 40 : p < 65 ? 40 * (65 - p) / 15 : 0; m.coolantC = Math.min(88, 18 + Math.max(0, t - 10) * 0.09); } },
-    motorway: { name: 'Motorway', dur: 1200, desc: '70 mph cruise for 20 minutes, warm engine.',
+    motorway: { name: 'Motorway', dur: 1200, desc: '70 mph (112 km/h) cruise for 20 minutes, warm engine.',
       init(m){ m.fuelPct = 70; m.fuelBurn = 0.1; }, step(t, m){ drive(t, m, 10, ramp(t, 10, 112)); } },
     dpf:      { name: 'DPF regeneration', dur: 1200, desc: 'Motorway; the car starts a regen at 2 min (EGT 610 C) that lasts 10 min.',
       init(m){ m.fuelPct = 70; m.dpfTrigPct = 96; },
@@ -284,7 +284,7 @@ const KobdSim = SIM ? (function(){
   }
 
   // ---- simulated phone GPS: due north from Bristol, hill after 100 m (as the test mock), or the log's own positions ----
-  const LAT0 = 51.4545, LON0 = -2.5879, BEND = 600;
+  const LAT0 = 54.0, LON0 = -2.0, BEND = 600;
   const G = { dist: 0, watchers: new Map(), id: 1, last: null, emit: 0, cur: null };
   function gpsFix(acc){
     const c = G.cur, d = G.dist, n = Math.min(d, BEND), lat0 = LAT0 + n / 111320;
@@ -337,6 +337,7 @@ const KobdSim = SIM ? (function(){
 })() : null;
 </script>
 <link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="road/dashboard.css">
 <style>
   /* ===== v6 design tokens ===== */
   :root,:root[data-theme=night]{color-scheme:dark;
@@ -481,11 +482,18 @@ const KobdSim = SIM ? (function(){
   #p_drive.big #btnBig{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
   /* speed-limit roundel (OSM, may be wrong): informational only, sits inside the speed tile's right edge */
   #t_speed{position:relative}
+  #t_speed.d3 .val{letter-spacing:-.035em}
+  #t_speed.d3 .val .unit{margin-left:4px;font-size:max(14px,.17em);letter-spacing:0}
+  @container (max-width:244px){ #t_speed.d3 .val{flex-direction:column;align-items:flex-start;line-height:.92} #t_speed.d3 .val .unit{margin:2px 0 0 6px;align-self:flex-start} }
+  .limit .rnd.d3{font-size:calc(var(--d)*.3);letter-spacing:-.04em}
+  #t_speed.d3 .limit{top:4px}
+  @container (max-width:200px){ #t_speed.d3 .limit{top:auto;bottom:8px;right:64px} }
+  #t_range .val{flex-wrap:wrap}
   .limit{--d:min(24cqw,34cqh);position:absolute;right:14px;top:10px;transform:none;display:none;flex-direction:column;align-items:flex-end;gap:4px;width:var(--d);pointer-events:none}
   .limit.show{display:flex}
   .limit .rnd{width:var(--d);height:var(--d);box-sizing:border-box;border-radius:50%;background:#fff;border:calc(var(--d)*.12) solid #cc1117;color:#000;font-weight:800;display:grid;place-items:center;font-size:calc(var(--d)*.42);line-height:1;letter-spacing:-.04em}
   .limit .rnd.nsl{border-color:#222;color:transparent;background:linear-gradient(135deg,#fff 44%,#111 44%,#111 56%,#fff 56%)}
-  .limit small{font-size:clamp(8px,2.4cqh,10px);line-height:1.15;color:var(--mut);text-align:right;font-weight:600;width:max(var(--d),84px);flex:none}
+  .limit small{font-size:clamp(8px,2.4cqh,10px);line-height:1.15;color:var(--mut);text-align:right;font-weight:600;width:max(var(--d),70px);flex:none}
   :root[data-theme=night] .limit .rnd{filter:brightness(.82)}
   /* narrow speed tile (landscape phones): no room beside the digits, so a small roundel sits in the top-right corner and the caption drops (aria-label + Car tab keep the 'may be wrong' note) */
   @container (max-width:300px){ .limit{--d:min(40px,26cqh);top:6px;right:8px;transform:none} .limit small{display:none} }
@@ -680,7 +688,7 @@ const KobdSim = SIM ? (function(){
         <div id="insights" class="note">Needs a few trips first.</div>
       </section>
       <section>
-        <h2>Your mpg by speed</h2>
+        <h2 id="hBands">Your mpg by speed</h2>
         <div id="bands" class="note">Builds up as you drive.</div>
       </section>
       <section>
@@ -721,14 +729,16 @@ const KobdSim = SIM ? (function(){
         <div id="gpsInfo" class="note"></div>
         <p class="note">Over-limit warning: the Speed tile turns amber above the OSM limit and red above limit + tolerance (steady, no sound). Only with a known limit and a good GPS fix (±20 m).</p>
         <div class="row" style="margin-top:10px"><button id="btnGps">GPS: on</button><button id="btnTol">Over-limit warning: +2 mph</button></div>
-        <p class="note">GPS runs only while connected or in Demo, in the foreground, and rests when you're stationary. It is optional: nothing from the car depends on it. "OBD vs GPS" is how far the car's speed reading is from true GPS speed. Weather (Open-Meteo) and speed limits (OpenStreetMap) are best-effort look-ups, cached, and sent with a rounded position (weather ~1 km, limits by map tile). Your route is stored on this phone only.</p>
+        <div class="row" style="margin-top:10px"><button id="btnUnits" aria-label="Units">Units: UK imperial</button></div>
+        <p class="note">Units apply everywhere: dashboards, maps, reports and exports' display. Stored data and CSV files always keep their original units, so switching never changes your history.</p>
+        <p class="note" id="noteGps">GPS runs only while connected or in Demo, in the foreground, and rests when you're stationary. It is optional: nothing from the car depends on it. "OBD vs GPS" is how far the car's speed reading is from true GPS speed. Weather (Open-Meteo) and speed limits (OpenStreetMap) are best-effort look-ups, cached, and sent with a rounded position (weather ~1 km, limits by map tile). Your route is stored on this phone only.</p>
       </section>
       <section id="roadSec">
         <h2>Road data (recorder)</h2>
         <div class="row"><button id="btnRoad">Road mapping: off</button></div>
         <div id="roadInfo" class="note"></div>
         <div id="roadTrips"></div>
-        <div class="row" style="margin-top:10px"><button id="btnRoadAll" disabled>Export all</button><button class="danger" id="btnRoadDel" disabled>Delete all</button></div>
+        <div class="row" style="margin-top:10px"><button id="btnRoadAll" disabled>Export all</button><button class="danger" id="btnRoadDel" disabled>Delete recent</button></div>
         <p class="note">Records the phone's motion sensors (accelerometer incl. gravity + gyro) as 1 Hz rows with OBD speed and GPS position, per trip, on this device only. Off by default. For the road-condition map to come; nothing is analysed yet. <b>Exports contain your GPS locations.</b> Capped at about 50 MB: the oldest trips are deleted first.</p>
       </section>
       <section>
@@ -740,7 +750,7 @@ const KobdSim = SIM ? (function(){
           <div class="tile na" id="t_regens"><div class="lab">Regens logged</div><div class="val">–</div></div>
         </div>
         <div id="dpfInfo" class="note">Detected on connect.</div>
-        <p class="note">The filter burns off soot every few hundred miles ("regen", ~10–20 min of driving). Switching off mid-regen leaves it part-done; repeated interruptions are how DPFs block on short-trip diesels.</p>
+        <p class="note" id="noteRegen">The filter burns off soot every few hundred miles ("regen", ~10–20 min of driving). Switching off mid-regen leaves it part-done; repeated interruptions are how DPFs block on short-trip diesels.</p>
       </section>
       <section>
         <h2>Health scan</h2>
@@ -777,7 +787,7 @@ const KobdSim = SIM ? (function(){
         <h2>Fuel left &amp; range</h2>
         <div id="rangeInfo" class="note">Reads the tank sensor once connected.</div>
         <div class="row" style="margin-top:10px"><button id="btnTank">Tank size: 58 L</button></div>
-        <p class="note">Litres left = fuel level (PID 2F) × tank size, smoothed over ~90 s so it doesn't jump with slosh. Range uses your last ~50 miles of trips (then this trip, then 45 mpg). Amber under 80 miles, red under 40. When the level jumps 10%+ while you're stationary the app logs a fill-up and asks for the receipt litres, which feeds the pump calibration.</p>
+        <p class="note" id="noteRange">Litres left = fuel level (PID 2F) × tank size, smoothed over ~90 s so it doesn't jump with slosh. Range uses your last ~50 miles of trips (then this trip, then 45 mpg). Amber under 80 miles, red under 40. When the level jumps 10%+ while you're stationary the app logs a fill-up and asks for the receipt litres, which feeds the pump calibration.</p>
       </section>
       <section>
         <h2>Fill-ups &amp; calibration</h2>
@@ -797,6 +807,7 @@ const KobdSim = SIM ? (function(){
   </div>
 
   <!-- LOG -->
+  <div class="pane" id="p_roads"></div>
   <div class="pane" id="p_log">
     <div id="verRow"><span id="verNote"></span></div>
     <div class="cols">
@@ -805,6 +816,9 @@ const KobdSim = SIM ? (function(){
         <h2>Trip log</h2>
         <div class="row"><button id="btnCsv" disabled>Download CSV</button></div>
         <div class="note" id="logInfo">0 samples. Logs ~1 sample/second while connected.</div>
+      </section>
+      <section>
+        <details id="privacyInfo"><summary>Privacy: what leaves this device</summary><div id="privacyBody" class="note"></div></details>
       </section>
       <section>
         <h2>Adapter log</h2>
@@ -820,9 +834,23 @@ const KobdSim = SIM ? (function(){
   <button data-p="style">Style</button>
   <button data-p="car">Car</button>
   <button data-p="fuel">Fuel</button>
+  <button data-p="roads">Roads</button>
   <button data-p="log">Log</button>
 </nav>
 
+<script src="road/privacy.js"></script>
+<script src="road/storage.js"></script>
+<script src="road/units.js"></script>
+<script src="road/fuel.js"></script>
+<script src="road/sensors.js"></script>
+<script src="road/analytics.js"></script>
+<script src="road/authority.js"></script>
+<script src="road/evidence.js"></script>
+<script src="road/report-ui.js"></script>
+<script src="road/events.js"></script>
+<script src="road/names.js"></script>
+<script src="road/rankings.js"></script>
+<script src="road/dashboard.js"></script>
 <script>
 const SPP = '00001101-0000-1000-8000-00805f9b34fb';
 const $ = id => document.getElementById(id);
@@ -934,6 +962,18 @@ const store = {
   get(k,d){ try{ const v = localStorage.getItem(KP+k); return v==null ? d : JSON.parse(v); }catch{ return d; } },
   set(k,v){ try{ localStorage.setItem(KP+k, JSON.stringify(v)); }catch{} }
 };
+// ---- display units (v6.6.0): ONE global preference (store 'units': 'imperial' default | 'metric'). Everything stored/computed stays canonical metric (km, L, km/h, L/100 km, m);
+// legacy stored trips/fills keep their miles/mpg fields (converted exactly at the display edge, never rewritten). Conversion lives in road/units.js; these are thin helpers.
+Units.init({get: () => store.get('units', null), set: v => store.set('units', v)});
+RoadPrivacy.init({get: () => store.get('privacyZones', null), set: v => store.set('privacyZones', v)});      // private places (home/work): applied only to data that LEAVES the device
+const UM = () => Units.mode() === 'metric';
+const dNum = km => Units.distance(km), dLab = () => Units.label.distance(), sLab = () => Units.label.speed(), eLab = () => Units.label.economy();
+const mpgToDisp = m => m == null ? null : UM() ? Units.LKM_TO_MPG / m : m;                         // legacy callers pass UK mpg; show L/100 km in metric
+const mphToDisp = mph => UM() ? mph * Units.KM_PER_MILE : mph;                                       // OSM limits and wind are stored in mph
+const tKm = t => t.km != null ? t.km : t.miles * Units.KM_PER_MILE, tL100 = t => t.lPer100 != null ? t.lPer100 : (t.mpg ? Units.LKM_TO_MPG / t.mpg : null);
+const ecoTxt = (mpgVal, dp = 1) => mpgVal == null ? '–' : mpgToDisp(mpgVal).toFixed(dp) + ' ' + eLab();
+const distTxt = (km, dp = 0) => dNum(km).toFixed(dp) + ' ' + dLab();
+const UT = txt => String(txt).replace(/‹d:(-?[\d.]+)›/g, (_, k) => Math.round(dNum(+k)) + ' ' + (UM() ? 'km' : 'miles')).replace(/‹v:(-?[\d.]+)›/g, (_, k) => Math.round(Units.speed(+k)) + ' ' + sLab());   // stored messages carry canonical ‹d:KM› / ‹v:KMH› tokens, resolved at display time
 let cal = store.get('cal', 1.0);                     // multiplier: pump litres / OBD litres
 let sinceFill = store.get('sinceFill', {km:0, L:0});  // raw (uncalibrated) since last brim
 let price = store.get('price', 1.45);                 // £ per litre
@@ -989,8 +1029,8 @@ function mpg(km, L){ return (km>0.05 && L>0) ? LKM_TO_MPG/((L/km)*100) : null; }
 function showCost(L, km){
   const c = $('t_cost'), v = c.querySelector('.val');
   if (!(L > 0)){ c.classList.add('na'); v.textContent = '–'; return; }
-  c.classList.remove('na'); const cost = L*price, ppm = km>0.1 ? (cost/(km/KM_PER_MILE))*100 : null;
-  v.innerHTML = '£'+cost.toFixed(2)+(ppm!=null ? '<span class="unit">'+ppm.toFixed(0)+'p/mi</span>' : '');
+  c.classList.remove('na'); const cost = L*price, ppm = km>0.1 ? (cost/dNum(km))*100 : null;
+  v.innerHTML = '£'+cost.toFixed(2)+(ppm!=null ? '<span class="unit">'+ppm.toFixed(0)+(UM() ? 'p/km' : 'p/mi')+'</span>' : '');
 }
 function renderFuel(speedKmh){
   const lph = curLph==null ? null : curLph*cal;
@@ -998,7 +1038,7 @@ function renderFuel(speedKmh){
   const inst = (lph!=null && speedKmh>3) ? LKM_TO_MPG/((lph/speedKmh)*100) : null;
   show('mpgInst', inst==null ? null : Math.min(inst, 199));
   show('mpgTrip', mpg(tripKm(), trip.L), 1);
-  show('miles', tripKm()/KM_PER_MILE, 1);
+  show('miles', tripKm(), 1);
   renderRange(); fillCardTick(); bigSwap(); overUpdate();
   show('litres', trip.L, 2);
   showCost(trip.L, tripKm());
@@ -1006,15 +1046,14 @@ function renderFuel(speedKmh){
   if (Math.random() < 0.05) store.set('sinceFill', sinceFill);
 }
 function fillInfo(){
-  const m = sinceFill.km/KM_PER_MILE;
-  $('fillInfo').innerHTML = 'Since last brim: <b>'+m.toFixed(1)+' mi</b>, OBD fuel '+(sinceFill.L*cal).toFixed(1)+' L'
-    + (mpg(sinceFill.km, sinceFill.L*cal) ? ' ≈ <b>'+mpg(sinceFill.km, sinceFill.L*cal).toFixed(1)+' mpg</b>' : '')
+  $('fillInfo').innerHTML = 'Since last brim: <b>'+distTxt(sinceFill.km, 1)+'</b>, OBD fuel '+(sinceFill.L*cal).toFixed(1)+' L'
+    + (mpg(sinceFill.km, sinceFill.L*cal) ? ' ≈ <b>'+ecoTxt(mpg(sinceFill.km, sinceFill.L*cal))+'</b>' : '')
     + '<br>Calibration ×'+cal.toFixed(3)+' · Diesel £'+price.toFixed(3)+'/L';
   const af = store.get('autoFills', []).slice(-1)[0];
   if (af) $('fillInfo').innerHTML += `<br>Last detected fill: ${af.date.slice(0,10)}, about ${af.estL} L from the gauge${af.receipt ? ', receipt '+af.receipt.toFixed(1)+' L' : ''}.`;
   const h = store.get('fills', []);
-  $('history').innerHTML = h.length ? '<div class="note">Fill-ups (real mpg from the pump):</div>' + h.slice(-8).reverse().map(f=>
-    `<div class="note">${f.date}: ${f.miles.toFixed(0)} mi, ${f.litres.toFixed(1)} L → <b style="color:var(--txt)">${f.mpg.toFixed(1)} mpg</b>${f.obdMpg?' (OBD said '+f.obdMpg.toFixed(1)+')':''}</div>`).join('') : '';
+  $('history').innerHTML = h.length ? '<div class="note">Fill-ups (real '+(UM() ? 'economy' : 'mpg')+' from the pump):</div>' + h.slice(-8).reverse().map(f=>
+    `<div class="note">${f.date}: ${distTxt(tKm(f))}, ${f.litres.toFixed(1)} L → <b style="color:var(--txt)">${ecoTxt(f.mpg)}</b>${f.obdMpg?' (OBD said '+mpgToDisp(f.obdMpg).toFixed(1)+')':''}</div>`).join('') : '';
 }
 function brim(){
   const first = !store.get('fillStarted', false);
@@ -1037,9 +1076,9 @@ function recordFill(lit, quiet){                    // shared by the brim button
     store.set('cal', cal);
   }
   const h = store.get('fills', []);
-  h.push({date:new Date().toISOString().slice(0,10), miles, litres:lit, mpg:real, obdMpg});
+  h.push({date:new Date().toISOString().slice(0,10), miles, litres:lit, mpg:real, obdMpg, km:+sinceFill.km.toFixed(3), lPer100: sinceFill.km > 0.05 ? +(lit/sinceFill.km*100).toFixed(3) : null});   // legacy miles/mpg kept; km + L/100 km added (canonical)
   store.set('fills', h);
-  if (miles < 50){ const msg = 'Only '+miles.toFixed(0)+' miles were logged by the app since the last brim. Real mpg recorded, but calibration skipped (drive with the app connected for the whole tank).'; if (quiet) log(msg); else alert(msg); }
+  if (miles < 50){ const msg = 'Only '+distTxt(sinceFill.km)+' were logged by the app since the last brim. Real economy recorded, but calibration skipped (drive with the app connected for the whole tank).'; if (quiet) log(msg); else alert(msg); }
   sinceFill = {km:0, L:0}; store.set('sinceFill', sinceFill); fillInfo();
 }
 function setPrice(){
@@ -1050,12 +1089,12 @@ function saveTrip(){
   if (tripKm() < 0.3) return;
   const h = store.get('trips', []);
   const m = styleMetrics();
-  h.push({date:new Date(trip.t0).toISOString(), miles:tripKm()/KM_PER_MILE, litres:trip.L, mpg:mpg(tripKm(),trip.L), idleL:st.idleL,
+  h.push({date:new Date(trip.t0).toISOString(), miles:tripKm()/KM_PER_MILE, litres:trip.L, mpg:mpg(tripKm(),trip.L), km:+tripKm().toFixed(3), lPer100: tripKm() > 0.05 && trip.L > 0 ? +(trip.L/tripKm()*100).toFixed(3) : null, idleL:st.idleL,
           coldL:st.coldL, feat:tripFeatures(), regenDuring:dpf.active || dpf.tripRegen, stops:tripStops.map(x=>({...x})), rr:RR.curId(), end:tripPausedAt || Date.now(),
           ...(tg.km >= 0.3 ? {gpsKm:+tg.km.toFixed(2), ascent:Math.round(tg.ascent), descent:Math.round(tg.descent), route:simplifyRoute(tg.route, 15, 150).map(p=>[+p[0].toFixed(5), +p[1].toFixed(5), p[2]==null ? null : Math.round(p[2])]),
             spdErr:tg.spdN >= 10 ? +((tg.spdObd/tg.spdGps - 1)*100).toFixed(1) : null, overPct:tg.limS >= 20 ? +(tg.overS/tg.limS*100).toFixed(0) : null} : {}),
           wx:tg.wx || null, hacc:st.hacc, hbrk:st.hbrk, per10:m.per10, idlePct:m.idlePct, hiPct:m.hiPct, coastPct:m.coastPct, score:m.score});
-  tripsCache = h.slice(-300); store.set('trips', tripsCache); store.set('sinceFill', sinceFill); store.set('bands', bands);
+  tripsCache = h.slice(-300); RoadStore.captureOutlines([h.at(-1)]).catch(e=>log('Journey archive: '+e.message)); store.set('trips', tripsCache); store.set('sinceFill', sinceFill); store.set('bands', bands);
   renderLearned();
 }
 
@@ -1120,44 +1159,46 @@ function renderStyle(){
 function bandMpg(i){ const b = bands[i]; return b.km/KM_PER_MILE >= 2 ? mpg(b.km, b.L) : null; }
 function renderLearned(){
   // mpg by speed table
-  const rows = BANDS.map(([lo,hi],i)=>({lab: hi>100 ? lo+'+ mph' : lo+'–'+hi+' mph', m: bandMpg(i), mi: bands[i].km/KM_PER_MILE})).filter(r=>r.m!=null);
-  $('bands').innerHTML = rows.length ? rows.map(r=>`<div>${r.lab}: <b style="color:var(--txt)">${r.m.toFixed(1)} mpg</b> <span>(${r.mi.toFixed(0)} mi)</span></div>`).join('') : 'Builds up as you drive (needs 2+ miles in a speed range).';
+  const sp = v => Math.round(mphToDisp(v)), bandLab = (lo, hi) => hi > 100 ? sp(lo)+'+ '+sLab() : sp(lo)+'–'+sp(hi)+' '+sLab();      // BANDS keep their internal mph edges (persisted by index); only labels convert
+  const rows = BANDS.map(([lo,hi],i)=>({lab: bandLab(lo, hi), m: bandMpg(i), km: bands[i].km})).filter(r=>r.m!=null);
+  $('bands').innerHTML = rows.length ? rows.map(r=>`<div>${r.lab}: <b style="color:var(--txt)">${ecoTxt(r.m)}</b> <span>(${distTxt(r.km)})</span></div>`).join('') : 'Builds up as you drive (needs '+(UM() ? '3+ km' : '2+ miles')+' in a speed range).';
   // recent trips
   const trips = store.get('trips', []);
   $('trips').innerHTML = trips.length ? trips.slice(-6).reverse().map(t=>{
     const d = new Date(t.date);
-    return `<div class="trip" role="button" tabindex="0" data-d="${t.date}"><span>${d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})} ${d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}: ${t.miles.toFixed(1)} mi · <b style="color:var(--txt)">${t.mpg?t.mpg.toFixed(1):'–'} mpg</b>${t.score!=null?' · score '+Math.round(t.score):''}${t.stops&&t.stops.length?' · '+t.stops.length+' stop'+(t.stops.length>1?'s':''):''}${t.ascent!=null?' · ↑'+t.ascent+' m':''}</span><b class="chev" aria-hidden="true">›</b></div>`; }).join('') : 'None yet.';
+    return `<div class="trip" role="button" tabindex="0" data-d="${t.date}"><span>${d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})} ${d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}: ${dNum(tKm(t)).toFixed(1)} ${dLab()} · <b style="color:var(--txt)">${t.mpg?ecoTxt(t.mpg):'–'}</b>${t.score!=null?' · score '+Math.round(t.score):''}${t.stops&&t.stops.length?' · '+t.stops.length+' stop'+(t.stops.length>1?'s':''):''}${t.ascent!=null?' · ↑'+t.ascent+' m':''}</span><b class="chev" aria-hidden="true">›</b></div>`; }).join('') : 'None yet.';
   // insights
   const ins = [], real = trips.filter(t=>t.miles >= 1 && t.mpg);
   const totMi = real.reduce((a,t)=>a+t.miles,0);
-  if (real.length < 3 || totMi < 20){ $('insights').textContent = `Learning… ${real.length} trip${real.length===1?'':'s'}, ${totMi.toFixed(0)} miles so far. Insights start after 3 trips and 20 miles.`; return; }
+  if (real.length < 3 || totMi < 20){ $('insights').textContent = `Learning… ${real.length} trip${real.length===1?'':'s'}, ${distTxt(totMi*KM_PER_MILE)} so far. Insights start after 3 trips and ${distTxt(20*KM_PER_MILE)}.`; return; }
   const avg = totMi / real.reduce((a,t)=>a+t.miles/t.mpg,0);
-  ins.push(`Your real-world average: <b>${avg.toFixed(1)} mpg</b> over ${totMi.toFixed(0)} miles.`);
+  ins.push(`Your real-world average: <b>${ecoTxt(avg)}</b> over ${distTxt(totMi*KM_PER_MILE)}.`);
   const m6065 = bandMpg(5), m7075 = bandMpg(7);
   if (m6065 && m7075 && m6065 > m7075){
     const L100a = 100/m7075*L_PER_GAL, L100b = 100/m6065*L_PER_GAL;
-    ins.push(`At <b>70–75 mph</b> you get ${m7075.toFixed(1)} mpg vs ${m6065.toFixed(1)} at 60–65. Cruising at ~65 saves about <b>£${((L100a-L100b)*price).toFixed(2)} per 100 motorway miles</b>.`);
+    const per = UM() ? (Units.LKM_TO_MPG/m7075 - Units.LKM_TO_MPG/m6065) : (L100a-L100b);       // litres saved per 100 km (metric) or per 100 miles (imperial)
+    ins.push(`At <b>${bandLab(70,75)}</b> you get ${ecoTxt(m7075)} vs ${ecoTxt(m6065)} at ${bandLab(60,65)}. Cruising at ~${sp(65)} saves about <b>£${(per*price).toFixed(2)} per 100 motorway ${UM() ? 'km' : 'miles'}</b>.`);
   }
   const idleL = real.reduce((a,t)=>a+(t.idleL||0),0);
-  if (idleL > 0.2) ins.push(`Idling has used <b>${idleL.toFixed(1)} L (£${(idleL*price).toFixed(2)})</b>, ${(idleL/totMi*100).toFixed(1)} L per 100 miles. Switch off for waits over a minute if Start-Stop doesn't.`);
+  if (idleL > 0.2) ins.push(`Idling has used <b>${idleL.toFixed(1)} L (£${(idleL*price).toFixed(2)})</b>, ${(idleL/(UM() ? totMi*KM_PER_MILE : totMi)*100).toFixed(1)} L per 100 ${UM() ? 'km' : 'miles'}. Switch off for waits over a minute if Start-Stop doesn't.`);
   if (real.length >= 6){
     const sorted = [...real].sort((a,b)=>a.per10-b.per10), half = Math.floor(sorted.length/2);
     const calm = sorted.slice(0,half), sharp = sorted.slice(-half);
     const w = arr => arr.reduce((a,t)=>a+t.miles,0) / arr.reduce((a,t)=>a+t.miles/t.mpg,0);
     const dc = w(calm) - w(sharp);
-    if (Math.abs(dc) > 1) ins.push(dc > 0 ? `Your <b>smoothest trips average ${dc.toFixed(1)} mpg more</b> than your sharpest ones (${w(calm).toFixed(1)} vs ${w(sharp).toFixed(1)}).` : `Smoothness isn't what's moving your mpg yet; speed and trip length matter more for you.`);
+    if (Math.abs(dc) > 1) ins.push(dc > 0 ? (UM() ? `Your <b>smoothest trips use ${Math.abs(mpgToDisp(w(calm)) - mpgToDisp(w(sharp))).toFixed(1)} L/100 km less</b> than your sharpest ones (${ecoTxt(w(calm))} vs ${ecoTxt(w(sharp))}).` : `Your <b>smoothest trips average ${dc.toFixed(1)} mpg more</b> than your sharpest ones (${w(calm).toFixed(1)} vs ${w(sharp).toFixed(1)}).`) : `Smoothness isn't what's moving your economy yet; speed and trip length matter more for you.`);
   }
   const short = real.filter(t=>t.miles < 4), long = real.filter(t=>t.miles >= 10);
   if (short.length >= 2 && long.length >= 2){
     const w = arr => arr.reduce((a,t)=>a+t.miles,0) / arr.reduce((a,t)=>a+t.miles/t.mpg,0);
-    ins.push(`Short trips (<4 mi) average <b>${w(short).toFixed(1)} mpg</b> vs <b>${w(long).toFixed(1)}</b> on 10+ mile trips; a cold diesel is thirsty, so combining errands pays.`);
+    ins.push(`Short trips (<${Math.round(dNum(4*KM_PER_MILE))} ${dLab()}) average <b>${ecoTxt(w(short))}</b> vs <b>${ecoTxt(w(long))}</b> on ${Math.round(dNum(10*KM_PER_MILE))}+ ${dLab()} trips; a cold diesel is thirsty, so combining errands pays.`);
   }
   if (!model || model.n !== real.length) trainModel();
   if (model && model.ready){
     const last = [...real].reverse().find(t=>t.feat);
     const e = last ? expectedMpg(last.feat) : null;
-    ins.push(`Expected-mpg model trained on <b>${model.n} trips</b> (typical error ±${model.mape.toFixed(0)}%).` + (e ? ` Last trip: <b>${last.mpg.toFixed(1)}</b> vs <b>${e.toFixed(1)}</b> expected → ${last.mpg>=e?'better':'worse'} than your norm by ${Math.abs((last.mpg/e-1)*100).toFixed(0)}%.` : ''));
-  } else ins.push(`Expected-mpg model: learning (${model?model.n:0}/8 trips).`);
+    ins.push(`Expected-economy model trained on <b>${model.n} trips</b> (typical error ±${model.mape.toFixed(0)}%).` + (e ? ` Last trip: <b>${mpgToDisp(last.mpg).toFixed(1)}</b> vs <b>${mpgToDisp(e).toFixed(1)}</b> ${eLab()} expected → ${last.mpg>=e?'better':'worse'} than your norm by ${Math.abs((last.mpg/e-1)*100).toFixed(0)}%.` : ''));
+  } else ins.push(`Expected-economy model: learning (${model?model.n:0}/8 trips).`);
   if (regens.length){
     const cut = regens.filter(r=>!r.completed).length;
     ins.push(`DPF: ${regens.length} regen${regens.length>1?'s':''} logged, ${cut ? `<b style="color:var(--warn)">${cut} interrupted</b>. Try to finish them with a longer drive.` : 'all completed 👍'}`);
@@ -1229,7 +1270,7 @@ function renderDpf(){
   const b = $('regen');
   if (dpf.active){
     const mins = dpf.since ? (Date.now()-dpf.since)/60000 : 0;
-    b.innerHTML = `🔥 <b>DPF cleaning (regen) in progress</b>, ${mins.toFixed(0)} min so far. Keep driving if you can (ideally 50+ mph for 10–15 min). Avoid switching off.`;
+    b.innerHTML = `🔥 <b>DPF cleaning (regen) in progress</b>, ${mins.toFixed(0)} min so far. Keep driving if you can (ideally ${Math.round(mphToDisp(50))}+ ${sLab()} for 10–15 min). Avoid switching off.`;
     b.classList.add('show');
   } else b.classList.remove('show');
   fitFill();
@@ -1299,10 +1340,10 @@ function renderVsExpected(){
   if (!model) trainModel();
   if (!model.ready){ t.classList.add('na'); v.innerHTML = '–<span class="unit">learning ('+(model.n||0)+'/8 trips)</span>'; return; }
   const f = tripFeatures(), act = mpg(tripKm(), trip.L), exp = f.miles >= 1 ? expectedMpg(f) : null;
-  if (act==null || exp==null){ t.classList.add('na'); v.innerHTML = '–<span class="unit">after 1 mile</span>'; return; }
+  if (act==null || exp==null){ t.classList.add('na'); v.innerHTML = '–<span class="unit">after '+(UM() ? '1.6 km' : '1 mile')+'</span>'; return; }
   const pct = (act/exp - 1)*100;
   t.classList.remove('na','hot','crit'); if (pct < -10) t.classList.add('crit'); else if (pct < -3) t.classList.add('hot');
-  v.innerHTML = (pct>=0?'+':'')+pct.toFixed(0)+'%<span class="unit">'+act.toFixed(1)+' vs '+exp.toFixed(1)+' mpg expected</span>';
+  v.innerHTML = (pct>=0?'+':'')+pct.toFixed(0)+'%<span class="unit">'+mpgToDisp(act).toFixed(1)+' vs '+mpgToDisp(exp).toFixed(1)+' '+eLab()+' expected</span>';
 }
 
 // ---------- rendering ----------
@@ -1311,9 +1352,11 @@ function show(name, v, dp){
   if (v!=null && TEMP_TILES.has(name) && (v > 150 || v < -40)) v = null;
   const val = t.querySelector('.val'); const unit = val.querySelector('.unit');
   t.classList.toggle('na', v==null);
-  if (name==='speed' && v!=null) v = v/KM_PER_MILE;
+  if (v!=null){ if (name==='speed' || name==='gspd') v = Units.speed(v); else if (name==='mpgTrip' || name==='mpgInst') v = mpgToDisp(v); else if (name==='alt') v = Units.elevation(v); else if (name==='miles' || name==='odo') v = Units.distance(v); }
+  if (dp==null && name==='mpgInst' && UM()) dp = 1;
   const txt = v==null ? '–' : (dp!=null ? v.toFixed(dp) : name==='volt' ? v.toFixed(1) : Math.round(v).toString());
   val.textContent = txt; if (unit) val.appendChild(unit);
+  if (name==='speed') t.classList.toggle('d3', txt.length >= 3);          // 3-digit speeds (km/h at motorway pace) need a different arrangement, never a smaller number
   t.classList.remove('hot','crit');
   if (name==='coolant' && v!=null){ if (v>=110) t.classList.add('crit'); else if (v>=104) t.classList.add('hot'); }
   if (name==='volt' && v!=null){ if (v<11.8) t.classList.add('crit'); else if (v<12.2) t.classList.add('hot'); }
@@ -1347,7 +1390,7 @@ async function loop(){
         if (tick%8===0 && (supportedPids.has('8B') || supportedPids.has('78'))) await readDpf();
         if (!running) break;
         dpfUpdate(dtH); renderFuel(latest.speed||0); renderStyle(); renderDpf(); if (tick%10===0) renderVsExpected();
-        if (tick%20===0 && supportedPids.has('A6')){ const b = await rawPid('A6'); if (b && b.length>=4){ odoKm = (((b[0]<<24)>>>0) + (b[1]<<16) + (b[2]<<8) + b[3])/10; if (trip.odo0==null) trip.odo0 = odoKm; show('odo', odoKm/KM_PER_MILE); } }
+        if (tick%20===0 && supportedPids.has('A6')){ const b = await rawPid('A6'); if (b && b.length>=4){ odoKm = (((b[0]<<24)>>>0) + (b[1]<<16) + (b[2]<<8) + b[3])/10; if (trip.odo0==null) trip.odo0 = odoKm; show('odo', odoKm); } }
         trackStart(); RR.sync();
         if (pre){ await preStartTick(); if (!running) break; }
         if (tick%25===3 && supportedPids.has('9B')){ const b = await rawPid('9B'); if (!running) break; show('adblue', b && b.length>3 ? b[3]*100/255 : null); }
@@ -1369,7 +1412,7 @@ async function loop(){
 // =====================================================================
 // HEALTH SCAN + LEARNING MODE
 // =====================================================================
-const APP_VERSION = '6.1.7';
+const APP_VERSION = '6.7.1';
 // confident decoders for standard mode-01 PIDs (anything else is stored as raw hex)
 const DEC = {
   '04':['Engine load','%',b=>b[0]*100/255], '05':['Coolant','°C',b=>tempC(b[0])], '0B':['Intake manifold pressure','kPa',b=>b[0]],
@@ -1476,15 +1519,15 @@ function verdict(sc){
   add(nC ? 'bad':'ok', nC ? `Fault codes: ${[...c.stored.map(x=>x+' stored'),...c.pending.map(x=>x+' pending'),...c.permanent.map(x=>x+' permanent')].join(', ')}` : 'No engine/emissions fault codes');
   if (m) add(m.inc.length ? 'warn':'ok', m.inc.length ? `Emissions readiness not complete: ${m.inc.join(', ')} (normal after a battery disconnect/code clear; needs a few drives)` : `All ${m.ok.length} emissions monitors complete (MOT-ready)`);
   const dsc = val('31'), wu = val('30');
-  if (dsc!=null) add(dsc < 300 ? 'warn':'ok', `Codes last cleared ${Math.round(dsc/1.609)} miles / ${wu??'?'} warm-ups ago` + (dsc < 300 ? ' (recent: worth knowing why)' : ''));
-  const mil = val('21'); if (mil) add('warn', `Driven ${Math.round(mil/1.609)} miles with the warning light on (historic)`);
+  if (dsc!=null) add(dsc < 300 ? 'warn':'ok', `Codes last cleared ‹d:${dsc}› / ${wu??'?'} warm-ups ago` + (dsc < 300 ? ' (recent: worth knowing why)' : ''));
+  const mil = val('21'); if (mil) add('warn', `Driven ‹d:${mil}› with the warning light on (historic)`);
   const bv = sc.state==='off' ? val('BATT') : null; if (bv!=null) add(bv>=12.4?'ok':bv>=12.2?'warn':'bad', `Battery before start ${bv.toFixed(1)} V` + (bv<12.2?' (low: charge & test)':''));
   if (sc.state!=='off') add('info', 'Connect before starting the engine for a battery reading (the resting voltage can only be read with the engine off)');
   const run = sc.state!=='off' ? val('BATT') : null; if (run!=null) add(run>=13.0?'ok':'warn', `Charging voltage ${run.toFixed(1)} V` + (run<13?' (low while running)':''));
   const cool = val('05'); if (sc.state==='idle'||sc.state==='drive'){ if (cool!=null){
     // "not at normal temp" only after 15+ min running AND 5+ miles above 30 mph: 75 C after 8 min of mostly idling at 4 C outside is normal
     const runS = val('1F') ?? (trip.t0 ? (Date.now()-trip.t0)/1000 : 0), fastMi = (trip.fastKm||0)/KM_PER_MILE, proven = runS >= 900 && fastMi >= 5;
-    if (cool < 80) add(proven ? 'warn' : 'ok', `Coolant ${cool.toFixed(0)} °C` + (proven ? ' (not at normal temp after '+Math.round(runS/60)+' min and '+fastMi.toFixed(0)+' mi above 30 mph: thermostat?)' : ` (still warming up: ${Math.round(runS/60)} min running, ${fastMi.toFixed(1)} mi above 30 mph; normal)`));
+    if (cool < 80) add(proven ? 'warn' : 'ok', `Coolant ${cool.toFixed(0)} °C` + (proven ? ' (not at normal temp after '+Math.round(runS/60)+' min and ‹d:'+(fastMi*KM_PER_MILE)+'› above ‹v:'+(30*KM_PER_MILE)+'›: thermostat?)' : ` (still warming up: ${Math.round(runS/60)} min running, ‹d:${fastMi*KM_PER_MILE}› above ‹v:${30*KM_PER_MILE}›; normal)`));
     else add(cool>105 ? 'warn' : 'ok', `Coolant ${cool.toFixed(0)} °C` + (cool>105 ? ' (hot)' : '')); } }
   const trig = val('8B'); if (trig!=null) add(trig>=90?'warn':'ok', `DPF regen trigger ${trig.toFixed(0)}%` + (trig>=90?' (regen due: do a 20-min faster drive)':''));
   const fl = val('2F'); if (fl!=null) add(fl<15?'warn':'ok', `Fuel ${fl.toFixed(0)}%`);
@@ -1493,7 +1536,7 @@ function verdict(sc){
 }
 function diffScans(a, b){ // a = newer, b = older
   const d = [], va = (s,k)=>s.sweep.out[k]&&s.sweep.out[k].ok ? s.sweep.out[k].v : null;
-  const oa = va(a,'A6'), ob = va(b,'A6'); if (oa!=null && ob!=null) d.push(`Driven ${((oa-ob)/1.609).toFixed(0)} miles since`);
+  const oa = va(a,'A6'), ob = va(b,'A6'); if (oa!=null && ob!=null) d.push(`Driven ‹d:${oa-ob}› since`);
   const ca = va(a,'31'), cb = va(b,'31'); if (ca!=null && cb!=null && ca < cb) d.push('⚠ Fault codes were CLEARED since the last scan');
   const codes = s=>[...s.codes.stored,...s.codes.pending,...s.codes.permanent];
   const nw = codes(a).filter(x=>!codes(b).includes(x)), gone = codes(b).filter(x=>!codes(a).includes(x));
@@ -1518,21 +1561,24 @@ function renderScans(){
     return `${lab} (${st}): ${s.mean.toFixed(key==='42'||key==='BATT'?2:1)} ${u} ±${Math.sqrt(s.m2/Math.max(1,s.n-1)).toFixed(2)} · n=${s.n}${s.n<30?' (learning)':''}`; });
   $('learnOut').innerHTML = rows.length ? rows.map(r=>`<div>${r}</div>`).join('') : 'Learning: needs a few minutes of warm idle and driving. Each sensor gets its own normal range per state (engine off / warm idle / driving), then anything 4× outside its usual spread, or a sensor that stops answering, gets flagged.';
 }
+let shownScan = null;
+const rawShow = o => { let v = o.v, u = o.unit || ''; if (typeof v === 'number'){ if (u === 'km'){ v = dNum(v); u = dLab(); } else if (u === 'km/h'){ v = Units.speed(v); u = sLab(); } v = v.toFixed(2); } return v + ' ' + u; };   // raw PID values are canonical (ISO units); shown in the chosen units
 function showScan(sc){
+  shownScan = sc;
   $('scanOut').innerHTML = `<div><b style="color:var(--txt)">${sc.vin?'VIN '+sc.vin+' · ':''}${sc.supported} sensors supported · ${Object.values(sc.sweep.out).filter(o=>o.ok).length} answered</b></div>`
-    + sc.verdict.map(x=>`<div><b style="color:${LV[x.lvl][1]}">${LV[x.lvl][0]}</b> ${x.txt}</div>`).join('')
+    + sc.verdict.map(x=>`<div><b style="color:${LV[x.lvl][1]}">${LV[x.lvl][0]}</b> ${UT(x.txt)}</div>`).join('')
     + `<details style="margin-top:6px"><summary>All readings (${Object.keys(sc.sweep.out).length})</summary>`
-    + Object.entries(sc.sweep.out).map(([k,o])=>`<div>${k==='BATT'?'ATRV':'01'+k} ${o.label||''}: ${o.ok ? (o.v!=null ? (typeof o.v==='number'?o.v.toFixed(2):o.v)+' '+(o.unit||'')+(o.extra?' ('+o.extra+')':'')+' <span>raw '+o.raw+'</span>' : '<span>raw '+o.raw+'</span>') : '<span style="color:var(--bad)">no reply</span>'}</div>`).join('') + '</details>';
+    + Object.entries(sc.sweep.out).map(([k,o])=>`<div>${k==='BATT'?'ATRV':'01'+k} ${o.label||''}: ${o.ok ? (o.v!=null ? rawShow(o)+(o.extra?' ('+o.extra+')':'')+' <span>raw '+o.raw+'</span>' : '<span>raw '+o.raw+'</span>') : '<span style="color:var(--bad)">no reply</span>'}</div>`).join('') + '</details>';
   $('btnReport').disabled = false;
 }
 function reportText(sc){
   const d = new Date(sc.date);
   return `Kodiaq OBD v${APP_VERSION} health scan, ${d.toLocaleString('en-GB')} (${sc.auto?'auto':'manual'}, engine ${sc.state})\n`
     + (sc.vin?`VIN ${sc.vin}\n`:'') + `Protocol ${sc.proto} · ${sc.supported} PIDs supported\n\nSUMMARY\n`
-    + sc.verdict.map(x=>`[${x.lvl.toUpperCase()}] ${x.txt}`).join('\n')
+    + sc.verdict.map(x=>`[${x.lvl.toUpperCase()}] ${UT(x.txt)}`).join('\n')
     + (sc.monitors?`\n\nREADINESS\nComplete: ${sc.monitors.ok.join(', ')||'none'}\nIncomplete: ${sc.monitors.inc.join(', ')||'none'}`:'')
-    + `\n\nREADINGS\n` + Object.entries(sc.sweep.out).map(([k,o])=>`${k==='BATT'?'ATRV':'01'+k}\t${o.label||''}\t${o.ok?(o.v!=null?(typeof o.v==='number'?o.v.toFixed(2):o.v)+' '+(o.unit||'')+(o.extra?' ('+o.extra+')':'')+' [raw '+o.raw+']':'raw '+o.raw):'no reply'}`).join('\n')
-    + (scans.length>1 ? `\n\nCHANGES VS PREVIOUS\n`+diffScans(sc, scans[scans.length-2]).join('\n') : '') + '\n';
+    + `\n\nREADINGS\n` + Object.entries(sc.sweep.out).map(([k,o])=>`${k==='BATT'?'ATRV':'01'+k}\t${o.label||''}\t${o.ok?(o.v!=null?rawShow(o)+(o.extra?' ('+o.extra+')':'')+' [raw '+o.raw+']':'raw '+o.raw):'no reply'}`).join('\n')
+    + (scans.length>1 ? `\n\nCHANGES VS PREVIOUS\n`+UT(diffScans(sc, scans[scans.length-2]).join('\n')) : '') + '\n';
 }
 async function shareReport(){
   const sc = scans[scans.length-1]; if (!sc) return; const txt = reportText(sc);
@@ -1871,10 +1917,11 @@ function rangeInfo(){
   const left = pct*tank/100, c = consumption(), fillL = Math.max(0, tank-left);
   return {pct, left, lpm:c.lpm, basis:c.basis, miles:left/c.lpm, allMiles:c.all ? left/c.all : null, mpg:L_PER_GAL/c.lpm, fillL, cost:fillL*price};
 }
+const basisTxt = b => !UM() ? b : b === 'last 50 mi' ? 'last 80 km' : b === '40 mpg assumed' ? (Units.LKM_TO_MPG/40).toFixed(1)+' L/100 km assumed' : b;     // internal basis ids stay; only the label converts
 function renderRange(){
   const t = $('t_range'), rm = $('t_remain'), r = rangeInfo(), c = consumption();
   t.classList.remove('hot','crit');
-  t.querySelector('.val').innerHTML = '<span class="num">'+(r ? Math.round(r.miles) : '–')+'</span><span class="unit">mi</span><span class="basis">@'+Math.round(c.mpg)+' mpg</span>';
+  t.querySelector('.val').innerHTML = '<span class="num">'+(r ? Math.round(dNum(r.miles*KM_PER_MILE)) : '–')+'</span><span class="unit">'+dLab()+'</span><span class="basis">@'+(UM() ? (Units.LKM_TO_MPG/c.mpg).toFixed(1) : Math.round(c.mpg))+' '+eLab()+'</span>';
   t.classList.toggle('na', !r); rm.classList.toggle('na', !r);
   setStale('t_range', !!r && !running); setStale('t_remain', !!r && !running);
   if (!r){ $('remL').textContent = '–'; $('remCost').textContent = fuelUnsupported() ? 'no fuel level' : (running ? 'reading…' : '–'); }
@@ -1888,8 +1935,8 @@ function renderRange(){
   const el = $('rangeInfo'), last = store.get('fuelLast', null);
   if (!r){ el.innerHTML = fuelUnsupported() ? 'This car does not report a fuel level.' : (last ? `Last seen: <b style="color:var(--txt)">${last.pct.toFixed(0)}% (${(last.pct*tank/100).toFixed(0)} L)</b>, ${ago(last.t)}. Live reading starts a few seconds after you connect.` : 'Reads the tank sensor once connected.'); return; }
   el.innerHTML = `<div>Fuel left: <b style="color:var(--txt)">${r.left.toFixed(1)} L (${r.pct.toFixed(0)}%)</b></div>`
-    + `<div>Range: <b style="color:${r.miles<40?'var(--bad)':r.miles<80?'var(--warn)':'var(--txt)'}">${Math.round(r.miles)} mi</b> @${Math.round(r.mpg)} mpg (${r.basis})</div>`
-    + (r.allMiles!=null && r.basis==='last 50 mi' ? `<div>At your all-time average: <b style="color:var(--txt)">${Math.round(r.allMiles)} mi</b></div>` : '')
+    + `<div>Range: <b style="color:${r.miles<40?'var(--bad)':r.miles<80?'var(--warn)':'var(--txt)'}">${distTxt(r.miles*KM_PER_MILE)}</b> @${UM() ? (Units.LKM_TO_MPG/r.mpg).toFixed(1) : Math.round(r.mpg)} ${eLab()} (${basisTxt(r.basis)})</div>`
+    + (r.allMiles!=null && r.basis==='last 50 mi' ? `<div>At your all-time average: <b style="color:var(--txt)">${distTxt(r.allMiles*KM_PER_MILE)}</b></div>` : '')
     + `<div>To fill the tank: ${r.fillL.toFixed(0)} L ≈ <b style="color:var(--txt)">£${r.cost.toFixed(2)}</b> at £${price.toFixed(3)}/L</div>`;
 }
 function ago(t){ const m = Math.round((Date.now()-t)/60000); return m < 2 ? 'just now' : m < 120 ? m+' min ago' : m < 2880 ? Math.round(m/60)+' h ago' : Math.round(m/1440)+' days ago'; }
@@ -1899,6 +1946,13 @@ function setTank(){
 }
 // ---- not connected (load, after Stop, after Demo): live tiles are blanked; trip figures + range stay, labelled "last trip" / "last known" ----
 const STALE = {t_mpgTrip:['Trip average','Last trip avg'], t_cost:['Trip cost','Last trip cost'], t_range:['Range','Range · last known'], t_remain:['Estimated remaining','Remaining · last known']};
+function unitNotes(){
+  const km = UM(), d = x => Math.round(dNum(x * KM_PER_MILE));
+  const a = $('noteRegen'); if (a) a.innerHTML = 'The filter burns off soot every few hundred '+(km ? 'km' : 'miles')+' ("regen", ~10–20 min of driving). Switching off mid-regen leaves it part-done; repeated interruptions are how DPFs block on short-trip diesels.';
+  const b = $('noteRange'); if (b) b.innerHTML = 'Litres left = fuel level (PID 2F) × tank size, smoothed over ~90 s so it doesn\'t jump with slosh. Range uses your last ~'+d(50)+' '+dLab()+' of trips (then this trip, then '+(km ? (Units.LKM_TO_MPG/40).toFixed(1)+' L/100 km' : '40 mpg')+'). Amber under '+d(80)+' '+dLab()+', red under '+d(40)+' '+dLab()+'. When the level jumps 10%+ while you\'re stationary the app logs a fill-up and asks for the receipt litres, which feeds the pump calibration.';
+  const g = $('noteGps'); if (g) g.innerHTML = 'GPS runs only while connected or in Demo, in the foreground, and rests when you\'re stationary. It is optional: nothing from the car depends on it. "OBD vs GPS" is how far the car\'s speed reading is from true GPS speed. Weather (Open-Meteo) and speed limits (OpenStreetMap) are best-effort look-ups, cached, and sent with a rounded position (weather ~'+(km ? '1 km' : '0.6 mi')+', limits by map tile). Your route is stored on this phone only.';
+  const h = $('hBands'); if (h) h.textContent = km ? 'Your economy by speed' : 'Your mpg by speed';
+}
 function setStale(id, on){
   const t = $(id), l = t.querySelector('.lab'), txt = STALE[id][on ? 1 : 0];
   t.classList.toggle('stale', !!on); if (l.textContent !== txt) l.textContent = txt;
@@ -2106,7 +2160,7 @@ function loadTile(a,b){
   fetch('https://overpass-api.de/api/interpreter', {method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}, signal:ctl.signal})
     .then(r=>{ if (!r.ok) throw 0; return r.json(); })
     .then(j=>{
-      const ways = (j.elements||[]).filter(x=>x.type==='way' && x.geometry && x.geometry.length>1 && x.tags).map(x=>[parseMax(x.tags.maxspeed), x.geometry.flatMap(g=>[+g.lat.toFixed(5), +g.lon.toFixed(5)])]).filter(x=>x[0]!=null);
+      const ways = (j.elements||[]).filter(x=>x.type==='way' && x.geometry && x.geometry.length>1 && x.tags).map(x=>[parseMax(x.tags.maxspeed), x.geometry.flatMap(g=>[+g.lat.toFixed(5), +g.lon.toFixed(5)]), String(x.tags.name||'')]).filter(x=>x[0]!=null);
       const t = {t:Date.now(), ways}; OSM.tiles.set(k, t); OSM.nets++;
       storeTile(k, t);
     })
@@ -2124,19 +2178,20 @@ function prefetchNear(f,a,b){
   if (da) loadTile(a+da, b); if (db) loadTile(a, b+db); if (da && db) loadTile(a+da, b+db);
 }
 function limitAt(f){                                                               // undefined = tile not loaded yet, null = no limit known here
-  const [a,b] = tileOf(f.lat,f.lon), tl = OSM.tiles.get(tkey(a,b)); if (!tl) return undefined;
+  G.roadName = ''; const [a,b] = tileOf(f.lat,f.lon), tl = OSM.tiles.get(tkey(a,b)); if (!tl) return undefined;
   const kx = 111320*Math.cos(f.lat*Math.PI/180), ky = 110540, hdg = (f.hdg!=null && f.v>=2) ? f.hdg : null;
-  let best = null, bd = 1e9;
-  for (const [lim, pts] of tl.ways){
+  let best = null, bd = 1e9, roadName = '';
+  for (const [lim, pts, name] of tl.ways){
     for (let i=0;i+3<pts.length;i+=2){
       const ax=(pts[i+1]-f.lon)*kx, ay=(pts[i]-f.lat)*ky, bx=(pts[i+3]-f.lon)*kx, by=(pts[i+2]-f.lat)*ky, dx=bx-ax, dy=by-ay, l=dx*dx+dy*dy;
       let t = l ? -(ax*dx+ay*dy)/l : 0; t = Math.max(0,Math.min(1,t));
       let d = Math.hypot(ax+t*dx, ay+t*dy);
       if (d > 40) continue;
       if (hdg!=null && l > 25){ const br = (Math.atan2(dx,dy)*180/Math.PI+360)%180, hd = Math.abs(((hdg%180)-br+270)%180-90); if (hd > 50) d += 25; }   // prefer roads running our way
-      if (d < bd){ bd = d; best = lim; }
+      if (d < bd){ bd = d; best = lim; roadName = name || ''; }
     }
   }
+  G.roadName = bd <= 10 && f.acc <= 12 ? roadName : '';          // a name only when we are clearly on that way
   return bd <= 35 ? best : null;
 }
 function applyLimit(r){
@@ -2164,14 +2219,15 @@ function overUpdate(){
   const st = window.__forceOver || ovSt.state;                                                   // __forceOver: layout/readability test hook
   el.classList.toggle('ovr', st === 'over'); el.classList.toggle('ovw', st === 'amber');
 }
-function tolUi(){ $('btnTol').textContent = 'Over-limit warning: ' + TOL_LABEL[store.get('overTol','p2')]; }
+const tolLabel = k => k === 'exact' ? 'exact' : (k === 'pct' ? '10% + ' : '+') + Math.round(mphToDisp(2)) + ' ' + sLab();      // the rule itself stays in mph (OSM limits are mph); only the label converts
+function tolUi(){ $('btnTol').textContent = 'Over-limit warning: ' + tolLabel(store.get('overTol','p2')); }
 $('btnTol').onclick = ()=>{ const k = Object.keys(TOL_LABEL), i = k.indexOf(store.get('overTol','p2')); store.set('overTol', k[(i+1) % k.length]); tolUi(); ovSt = {state:'', since:null}; };
 tolUi();
 function limitUi(v){
   const el = $('limit'), r = el.querySelector('.rnd');
   el.classList.toggle('show', v!=null);
-  r.classList.toggle('nsl', v===-1); r.textContent = v > 0 ? v : '';
-  el.setAttribute('aria-label', v==null ? '' : v===-1 ? 'OSM national speed limit (may be wrong)' : 'OSM limit '+v+' mph (may be wrong)');
+  r.classList.toggle('nsl', v===-1); r.textContent = v > 0 ? Math.round(mphToDisp(v)) : ''; r.classList.toggle('d3', v > 0 && Math.round(mphToDisp(v)) >= 100);
+  el.setAttribute('aria-label', v==null ? '' : v===-1 ? 'OSM national speed limit (may be wrong)' : 'OSM limit '+Math.round(mphToDisp(v))+' '+sLab()+' (may be wrong)');
 }
 
 // ---- weather at trip start (Open-Meteo, no key; position rounded to ~1 km; cached) ----
@@ -2206,7 +2262,7 @@ const GPS_MSG = {
 function updateGpsUi(){
   if (!$('gpsInfo')) return;
   const f = G.fix, ok = G.state==='ok' && f && f.v!=null && Date.now()-f.t < 8000;
-  show('gspd', ok ? f.v*MS_TO_MPH : null, 0);
+  show('gspd', ok ? f.v*3.6 : null, 0);
   show('spderr', tg && tg.spdN >= 10 ? (tg.spdObd/tg.spdGps - 1)*100 : null, 1);
   show('alt', G.state==='ok' && tg && tg.altF!=null ? tg.altF : null, 0);
   show('grade', G.state==='ok' && tg && tg.grade!=null ? tg.grade : null, 1);
@@ -2219,7 +2275,7 @@ function updateGpsUi(){
   if (G.state==='coarse') s = 'Approximate location only (±'+(f.acc>=1000 ? (f.acc/1000).toFixed(1)+' km' : Math.round(f.acc)+' m')+'): no GPS speed, hills or speed limits, but weather and day/night still work.';
   if ((G.state==='ok' || G.state==='coarse') && G.mode==='idle') s = 'GPS resting while stationary (saves battery); wakes when you move.';
   const w = tg && tg.wx;
-  const wx = w ? `Weather at trip start: ${Math.round(w.temp)} °C, wind ${Math.round(w.wind)} mph${w.rain ? ', rain' : ', dry'}.` : 'Weather at trip start: no data (needs a location and a connection; fine to leave).';
+  const wx = w ? `Weather at trip start: ${Math.round(w.temp)} °C, wind ${Math.round(mphToDisp(w.wind))} ${sLab()}${w.rain ? ', rain' : ', dry'}.` : 'Weather at trip start: no data (needs a location and a connection; fine to leave).';
   const lim = G.state==='ok' ? (G.limit==null ? 'Speed limit: no OSM data here.' : 'Speed limit shown is from OpenStreetMap and may be wrong.') : '';
   $('gpsInfo').innerHTML = `<div>${s}</div><div>${wx}</div>${lim ? '<div>'+lim+'</div>' : ''}`;
   $('btnGps').textContent = 'GPS: ' + (store.get('gpsOn', true) ? 'on' : 'off');
@@ -2239,9 +2295,10 @@ const RR = (function(){
   const ROW_COLS = ['t','lat','lon','acc','speed','rpm','n','vRms','vPp','jerkMax','rollRms','pitchRms','yawRms','gx','gy','gz','touched'];
   const SCHEMA = 2;                                             // export schema number (v6.1.7: units + touched + mountNoise)
   const UNITS = {t: 'ms since 1970 (start of the second)', lat: 'deg', lon: 'deg', acc: 'm (GPS accuracy)', speed: 'km/h (OBD)', rpm: 'rpm', n: 'samples in the second', vRms: 'm/s²', vPp: 'm/s²', jerkMax: 'm/s³',
-    rollRms: 'deg/s', pitchRms: 'deg/s', yawRms: 'deg/s', gx: 'm/s²', gy: 'm/s²', gz: 'm/s²', touched: 'boolean: tap/key within ±2 s, or page hidden/blurred/screen off (exclude from roughness + pothole scoring)'};
+    rollRms: 'deg/s', pitchRms: 'deg/s', yawRms: 'deg/s', gx: 'm/s²', gy: 'm/s²', gz: 'm/s²', touched: 'boolean: tap/key within ±2 s, or page hidden/blurred/screen off (exclude from roughness + pothole scoring)',
+    lph: 'OPTIONAL L/h RAW OBD fuel rate (not calibrated)', fcal: 'OPTIONAL pump-calibration multiplier applied to lph by analysis', fsrc: 'OPTIONAL source: obd-pid5E | obd-pid9D | estimate', coolant: 'OPTIONAL deg C', alt: 'OPTIONAL m GPS altitude (only when its accuracy <= 20 m)', regen: 'OPTIONAL 1 while a DPF regeneration was detected', roadName: 'OPTIONAL OSM way name (label only)', waveforms: 'OPTIONAL raw device-axis windows around real impulses [epochMs, ax, ay, az] m/s2'};
   const NOISE_UNITS = {dtMs: 'ms since the previous sample', ax: 'm/s²', ay: 'm/s²', az: 'm/s²', alpha: 'deg/s', beta: 'deg/s', gamma: 'deg/s', rpm: 'rpm', coolant: '°C'};
-  const ROW_BYTES = 190;                                        // storage estimate per 1 Hz row
+  const ROW_BYTES = 250;                                        // storage estimate per 1 Hz row
   const o = { CAP: 50e6, noiseMs: 33000, noiseSettle: 3, on: !!store.get('roadMap', false), listening: false, perm: 'ok', warn: '', sensorSeen: false, startedAt: 0, rowsThisTrip: 0, noiseDone: false };
   let db = null, cur = null, acc = null, gv = null, prev = null, idleSecs = 0, nz = null;
   // ---- v6.1.7: the saved setting is the user's INTENT. Nothing but their own tap on the button may change it: a permission problem only changes `o.perm`. ----
@@ -2274,10 +2331,8 @@ const RR = (function(){
   for (const ev of ['pointerdown', 'touchstart', 'keydown']) window.addEventListener(ev, markTap, {capture: true, passive: true});
   document.addEventListener('visibilitychange', markOff); window.addEventListener('blur', () => { blurred = true; markOff(); }); window.addEventListener('focus', () => { blurred = false; markOff(); }); window.addEventListener('pagehide', markOff);
   const ST = (n, m) => { const d = db; return d.transaction(n, m || 'readonly'); };
-  const open = () => db ? Promise.resolve(db) : new Promise((res, rej) => {
-    const r = indexedDB.open(KP + 'road', 1);
-    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('trips', {keyPath: 'id'}); d.createObjectStore('chunks', {keyPath: ['tripId', 'i']}); d.createObjectStore('noise', {keyPath: 'id'}); };
-    r.onsuccess = () => { db = r.result; res(db); }; r.onerror = () => rej(r.error); });
+  // v6.2.0: one shared connection owned by RoadStore (road/storage.js): DB v3, additive upgrade of the v1 stores (trips, chunks, noise keep their keys).
+  const open = () => RoadStore.open().then(d => (db = d));
   const rq = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   const done = t => new Promise((res, rej) => { t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error); });
   const trips = async () => { await open(); return (await rq(ST('trips').objectStore('trips').getAll())).sort((a, b) => a.start - b.start); };
@@ -2293,20 +2348,31 @@ const RR = (function(){
     out.sort((a, b) => a.t - b.t); return out.filter((r, i) => !i || r.t !== out[i - 1].t);
   }
   async function totalBytes(){ const t = await trips(), n = await noises(); return t.reduce((a, x) => a + (x.bytes || 0), 0) + n.reduce((a, x) => a + (x.bytes || 0), 0); }
-  async function del(id){ await open(); const t = ST(['trips', 'chunks'], 'readwrite'); t.objectStore('trips').delete(id); t.objectStore('chunks').delete(IDBKeyRange.bound([id, 0], [id, 1e9])); await done(t); }
+  async function del(id){ await RoadStore.deleteJourney([id], []); }
   async function evict(){                                                                  // oldest trip first, never the one being recorded
     let tot = await totalBytes(), n = 0;
-    while (tot > o.CAP){ const t = (await trips()).filter(x => !cur || x.id !== cur.id); if (!t.length) break; await del(t[0].id); tot = await totalBytes(); n++; }
-    if (n){ o.warn = 'Storage cap reached: the '+n+' oldest road-data trip'+(n>1?'s were':' was')+' deleted.'; try{ setStatusHint('Road data: oldest trip deleted (storage cap)'); }catch{} }
+    while (tot > o.CAP){ const t = (await trips()).filter(x => !cur || x.id !== cur.id); if (!t.length) break; await RoadStore.archiveTrip(t[0].id); tot = await totalBytes(); n++; }          // v6.2.0: moved to the durable archive, never discarded
+    if (n){ o.warn = 'Storage cap reached: the '+n+' oldest road-data trip'+(n>1?'s were':' was')+' moved to the journey archive (kept, not deleted).'; try{ setStatusHint('Road data: oldest trip archived (storage cap)'); }catch{} }
   }
-  async function flush(force){
-    if (!cur || (!cur.chunk.length && !force)) return;
-    const keep = force ? 0 : 3, chunk = cur.chunk.slice(0, cur.chunk.length - keep); cur.chunk = cur.chunk.slice(chunk.length); await open();
-    store.set('roadHas', true); const t = ST(['trips', 'chunks'], 'readwrite');
-    if (chunk.length) t.objectStore('chunks').put({tripId: cur.id, i: cur.ci++, rows: chunk});
-    cur.n += chunk.length; cur.bytes = cur.n * ROW_BYTES;
-    t.objectStore('trips').put({id: cur.id, start: cur.start, end: cur.end, n: cur.n, bytes: cur.bytes, rr: 1});
-    await done(t); await evict(); view();
+  let writer = Promise.resolve();                                                     // serialised: overlapping flushes could write the same chunk index twice
+  function flush(force){
+    const c = cur;
+    if (!c) return writer;
+    const write = async () => {
+      const size = Math.max(0, c.chunk.length - (force ? 0 : 3));
+      if (!size) return;
+      await open();
+      const rows = c.chunk.slice(0, size), n = c.n + size;
+      const tx = ST(['trips', 'chunks'], 'readwrite');
+      tx.objectStore('chunks').put({tripId: c.id, i: c.ci, rows});
+      tx.objectStore('trips').put({id: c.id, start: c.start, end: rows.at(-1).t, n, bytes: n * ROW_BYTES, rr: 1});
+      await done(tx);
+      c.chunk.splice(0, size); c.ci++; c.n = n; c.bytes = n * ROW_BYTES;                 // only after the commit: a failed write keeps the rows in memory
+      store.set('roadHas', true); RoadStore.signal(); await evict(); view();
+    };
+    writer = writer.then(write, write);
+    writer.catch(() => { o.warn = 'Could not save all road measurements. Check device storage and back up.'; view(); });
+    return writer;
   }
   const recording = () => o.on && running && !demo && tripOpen;
   function second(){
@@ -2317,6 +2383,14 @@ const RR = (function(){
       speed: latest.speed != null ? +latest.speed.toFixed(1) : null, rpm: latest.rpm != null ? Math.round(latest.rpm) : null, n: a.n,
       vRms: f(Math.sqrt(a.s2 / a.n)), vPp: f(a.max - a.min), jerkMax: f(a.jerk), rollRms: f(Math.sqrt(a.rg / a.n)), pitchRms: f(Math.sqrt(a.rb / a.n)), yawRms: f(Math.sqrt(a.ra / a.n)),
       gx: f(a.gx / a.n), gy: f(a.gy / a.n), gz: f(a.gz / a.n), touched: isTouched(a.sec) || a.off};
+    const waves = RoadWaves.take(); if (waves.length) row.waveforms = waves;             // raw snippets around real impulses only (never reconstructed)
+    if (G.roadName) row.roadName = G.roadName;
+    // v6.5.0 synchronised fuel capture: OPTIONAL fields on the same 1 Hz row (no schema change; CSV columns unchanged; readers ignore unknown fields). lph is the RAW OBD reading:
+    // the pump-calibration factor is stored beside it (fcal), never pre-applied, and the source is labelled. Nothing is invented: absent reading = absent field.
+    if (fuelMethod && curLph != null){ row.lph = +curLph.toFixed(3); row.fcal = +cal.toFixed(4); row.fsrc = {rate5E: 'obd-pid5E', rate9D: 'obd-pid9D', mafLambda: 'estimate'}[fuelMethod] || 'estimate'; }
+    if (latest.coolant != null) row.coolant = latest.coolant;
+    if (fx && fx.alt != null && fx.altAcc != null && fx.altAcc <= 20) row.alt = Math.round(fx.alt * 10) / 10;           // gradient needs a trustworthy altitude
+    if (dpf.active) row.regen = 1;
     // mount-noise sample: 30 s of raw motion at engine idle while stationary (for later calibration)
     const still = (latest.speed || 0) < 2 && (latest.rpm || 0) >= 300 && (latest.rpm || 0) < 1500;
     idleSecs = still ? idleSecs + 1 : 0; if (!still) nz = null;
@@ -2329,7 +2403,7 @@ const RR = (function(){
   async function saveNoise(z){
     store.set('roadHas', true); await open(); const bytes = z.data.length * 9, id = Date.now();
     const t = ST('noise', 'readwrite'); t.objectStore('noise').put({id, t: z.t0, tripId: cur ? cur.id : null, rpm: z.rpm, coolant: z.coolant, n: z.data.length / 7, cols: 'dtMs,ax,ay,az,alpha,beta,gamma', bytes, data: z.data}); await done(t);
-    const all = (await noises()).sort((a, b) => a.id - b.id); while (all.length > 5){ const x = all.shift(); const d = ST('noise', 'readwrite'); d.objectStore('noise').delete(x.id); await done(d); }
+    const all = (await noises()).sort((a, b) => a.id - b.id); while (all.length > 5){ const x = all.shift(); const d = ST(['noise', 'archivedNoise'], 'readwrite'); d.objectStore('archivedNoise').put(x); d.objectStore('noise').delete(x.id); await done(d); }
     o.noiseDone = true; await evict(); view();
   }
   function onMotion(e){
@@ -2342,6 +2416,7 @@ const RR = (function(){
     acc.n++; acc.s2 += az * az; acc.min = Math.min(acc.min, az); acc.max = Math.max(acc.max, az); acc.gx += a.x; acc.gy += a.y; acc.gz += a.z;
     if (r){ acc.ra += (r.alpha || 0) ** 2; acc.rb += (r.beta || 0) ** 2; acc.rg += (r.gamma || 0) ** 2; }
     if (prev){ const dt = (pn - prev.t) / 1000; if (dt > 0.0005) acc.jerk = Math.max(acc.jerk, Math.abs(az - prev.az) / dt); } prev = {t: pn, az};
+    if (recording()) RoadWaves.sample(now, a, az);
     if (nz){ nz.data.push(Math.round(prev.t - (nz.last == null ? prev.t : nz.last)), +a.x.toFixed(4), +a.y.toFixed(4), +a.z.toFixed(4), r ? +(r.alpha||0).toFixed(3) : 0, r ? +(r.beta||0).toFixed(3) : 0, r ? +(r.gamma||0).toFixed(3) : 0); nz.last = prev.t;
       if (now - nz.t0 >= o.noiseMs){ const z = nz; nz = null; saveNoise(z).catch(()=>{}); } }
   }
@@ -2351,19 +2426,20 @@ const RR = (function(){
     const w = o.on && running && !demo && !want; if (w !== !!o.waitShown){ o.waitShown = w; setTimeout(view, 0); }
     let changed = false;
     if (want && !o.listening){ window.addEventListener('devicemotion', onMotion); o.listening = true; o.startedAt = Date.now(); o.sensorSeen = false; changed = true; }
-    if (!want && o.listening){ window.removeEventListener('devicemotion', onMotion); o.listening = false; acc = null; prev = null; nz = null; flush(true).catch(()=>{}); changed = true; }
+    if (!want && o.listening){ RoadWaves.reset(); window.removeEventListener('devicemotion', onMotion); o.listening = false; acc = null; prev = null; nz = null; flush(true).catch(()=>{}); changed = true; }
     if (changed) view();
   }
-  async function endTrip(){ if (!cur) { o.noiseDone = false; return; } const c = cur; acc = null; await flush(true); if (cur === c) cur = null; o.rowsThisTrip = 0; o.noiseDone = false; view(); }
+  async function endTrip(){ if (!cur) { RoadWaves.reset(); o.noiseDone = false; return; } const c = cur; if (acc) second(); const tail = RoadWaves.take(true); if (tail.length && c.chunk.length){ const row = c.chunk.at(-1); row.waveforms = (row.waveforms || []).concat(tail); } RoadWaves.reset(); acc = null; await flush(true); if (cur === c) cur = null; o.rowsThisTrip = 0; o.noiseDone = false; view(); }
   // ---- export (CSV + JSON). Contains GPS locations: always confirmed first. ----
   const csvOf = list => [['trip', ...ROW_COLS].join(',')].concat(list.flatMap(t => t.rows.map(r => [t.id, ...ROW_COLS.map(c => r[c] == null ? '' : r[c])].join(',')))).join('\n') + '\n';
   async function exportTrips(ids, label){
-    if (!confirm('This export contains your GPS locations (where you drove, and when). Only share it with people you trust.\n\nContinue?')) return false;
+    const zones = RoadPrivacy.zones();
+    if (!confirm('This export contains your GPS locations (where you drove, and when).' + (zones.length ? '\n\nPlaces you start or end at often (' + zones.length + ') are left out automatically. For a complete copy use Roads > More > Save full backup.' : '') + ' Only share it with people you trust.\n\nContinue?')) return false;
     const all = await trips(), pick = all.filter(t => !ids || ids.includes(t.id)), data = [];
-    for (const t of pick) data.push({...t, rows: await rows(t.id)});
+    for (const t of pick) data.push({...t, rows: RoadPrivacy.scrubRows(await rows(t.id), zones)});          // a copy without the private places; the stored recordings are never changed
     const allN = (await noises()).sort((a, b) => a.id - b.id), ptIds = new Set(pick.map(t => t.id));
     const mn = !ids ? allN : (() => { const l = allN.filter(n => ptIds.has(n.tripId)); return l.length ? l : allN.slice(-1); })();   // per trip: the ones linked to it, else the newest
-    const json = JSON.stringify({app: 'Kodiaq OBD', schema: SCHEMA, version: APP_VERSION, exported: new Date().toISOString(), warning: 'Contains GPS locations', cols: ROW_COLS, units: UNITS, mountNoiseUnits: NOISE_UNITS, trips: data, mountNoise: mn});
+    const json = JSON.stringify({app: 'Kodiaq OBD', schema: SCHEMA, version: APP_VERSION, exported: new Date().toISOString(), warning: 'Contains GPS locations', privacy: {privatePlacesLeftOut: zones.length}, cols: ROW_COLS, units: UNITS, mountNoiseUnits: NOISE_UNITS, trips: data, mountNoise: mn});
     const base = 'kodiaq-road-' + (label || 'all'), files = [[base + '.csv', csvOf(data), 'text/csv'], [base + '.json', json, 'application/json']];
     (window.__exports = window.__exports || []).push(...files.map(f => ({name: f[0], text: f[1]})));
     const fl = files.map(f => new File([f[1]], f[0], {type: f[2]}));
@@ -2383,7 +2459,7 @@ const RR = (function(){
     $('roadTrips').innerHTML = list.slice(-8).reverse().map(t => { const d = new Date(t.start); return '<div class="rtrip" data-id="'+t.id+'">' + d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}) + ' ' + d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) + ' · ' + Math.round((t.end - t.start) / 60000) + ' min · ' + t.n + ' rows <button class="rmap" data-id="'+t.id+'">View on map</button> <button class="rexp" data-id="'+t.id+'">Export</button> <button class="rdel" data-id="'+t.id+'">Delete</button></div>'; }).join('');
   }
   const api = Object.assign(o, { sync, askPerm, setIntent, SCHEMA, UNITS, endTrip, flush, trips, rows, noises, totalBytes, del, exportTrips, view, csvOf, rowsFor, ROW_COLS, curId: () => cur ? cur.id : null,
-    clearAll: async () => { await open(); const t = ST(['trips', 'chunks', 'noise'], 'readwrite'); t.objectStore('trips').clear(); t.objectStore('chunks').clear(); t.objectStore('noise').clear(); await done(t); o.warn = ''; view(); },
+    clearAll: async () => { await open(); await RoadStore.deleteJourney((await trips()).map(t => t.id), []); const t = ST('noise', 'readwrite'); t.objectStore('noise').clear(); await done(t); o.warn = ''; view(); },
     put: async (id, start, rowsArr) => { store.set('roadHas', true); await open(); const t = ST(['trips', 'chunks'], 'readwrite'); t.objectStore('chunks').put({tripId: id, i: 0, rows: rowsArr}); t.objectStore('trips').put({id, start, end: rowsArr.length ? rowsArr[rowsArr.length-1].t : start, n: rowsArr.length, bytes: rowsArr.length * ROW_BYTES, rr: 1}); await done(t); await evict(); view(); } });
   return api;
 })();
@@ -2393,10 +2469,11 @@ $('btnRoad').onclick = async ()=>{
   RR.sync(); RR.view();
 };
 $('btnRoadAll').onclick = ()=>RR.exportTrips(null, 'all');
-$('btnRoadDel').onclick = async ()=>{ if (!confirm('Delete ALL recorded road data on this device?')) return; await RR.clearAll(); };
+$('btnRoadDel').onclick = async ()=>{ if (!confirm('Delete recent recorder data? Older archived measurements and saved trip outlines are managed in Roads.')) return; await RR.clearAll(); };
 $('roadTrips').addEventListener('click', async e=>{ const b = e.target.closest('button'); if (!b) return; const id = +b.dataset.id;
   if (b.classList.contains('rmap')) MapUI.openRoad(id); else if (b.classList.contains('rexp')) RR.exportTrips([id], String(id)); else if (b.classList.contains('rdel') && confirm('Delete this trip\'s road data?')){ await RR.del(id); RR.view(); } });
 RR.view(); if (RR.on) RR.sync();
+if (!store.get('outlineSeeded', false) && tripsCache.length){ RoadStore.captureOutlines(tripsCache).then(()=>store.set('outlineSeeded', true)).catch(e=>log('Journey archive: '+e.message)); }
 
 // ---------- trip map (v6.1.6): vendored Leaflet (vendor/), OSM tiles when online, route outline offline. Raw roughness = uncalibrated accel RMS. ----------
 const MapUI = (function(){
@@ -2418,7 +2495,7 @@ const MapUI = (function(){
   const vals = key => pts.map(p => p[key]).filter(v => v != null && isFinite(v));
   const pct = (a, q) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(q * (s.length - 1)))] : 0; };
   function scale(){
-    if (mode === 'speed'){ const v = vals('mph'), hi_ = Math.max(30, pct(v, 0.98)); return {lo: 0, hi: hi_, get: p => p.mph, stops: SPEED, a: '0 mph', b: Math.round(hi_) + ' mph'}; }
+    if (mode === 'speed'){ const spd = p => p.speed != null ? Units.speed(p.speed) : null, v = pts.map(spd).filter(x => x != null && isFinite(x)), hi_ = Math.max(Units.speed(48.28032), pct(v, 0.98)); return {lo: 0, hi: hi_, get: spd, stops: SPEED, a: '0 ' + sLab(), b: Math.round(hi_) + ' ' + sLab()}; }
     const v = vals('vRms'), lo = pct(v, 0.05), hi_ = Math.max(lo + 0.05, pct(v, 0.95));
     return {lo, hi: hi_, get: p => p.vRms, stops: ROUGH, a: 'calm ' + lo.toFixed(2), b: 'rough ' + hi_.toFixed(2)};
   }
@@ -2442,7 +2519,7 @@ const MapUI = (function(){
   function info(p){
     if (!p){ $('mapInfo').textContent = offline ? NOTE_OFFLINE : 'Tap near the route for details.'; return; }
     const tm = p.t ? new Date(p.t).toLocaleTimeString('en-GB') : '–', f = (v, d, u) => v == null ? '–' : v.toFixed(d) + u;
-    $('mapInfo').textContent = outline ? 'Route point (no recorded values).' : `${tm} · ${f(p.mph, 0, ' mph')} · accel RMS ${f(p.vRms, 2, ' m/s²')} · p-p ${f(p.vPp, 2, '')} · jerk ${f(p.jerkMax, 1, '')} · ${p.rpm != null ? Math.round(p.rpm) + ' rpm' : '– rpm'} · GPS ${p.acc != null ? '±' + p.acc + ' m' : '–'} · touched ${p.touched == null ? '–' : p.touched ? 'yes' : 'no'}`;
+    $('mapInfo').textContent = outline ? 'Route point (no recorded values).' : `${tm} · ${f(p.speed != null ? Units.speed(p.speed) : null, 0, ' ' + sLab())} · accel RMS ${f(p.vRms, 2, ' m/s²')} · p-p ${f(p.vPp, 2, '')} · jerk ${f(p.jerkMax, 1, '')} · ${p.rpm != null ? Math.round(p.rpm) + ' rpm' : '– rpm'} · GPS ${p.acc != null ? '±' + Units.fmt.shortDistance(p.acc) : '–'} · touched ${p.touched == null ? '–' : p.touched ? 'yes' : 'no'}`;
   }
   function tap(e){
     let best = null, bd = 1e9; const c = map.latLngToContainerPoint(e.latlng);
@@ -2476,7 +2553,7 @@ const MapUI = (function(){
   const find = d => store.get('trips', []).find(t => t.date === d);
   const pick = e => { const r = e.target.closest('.trip'); if (!r) return; const t = find(r.dataset.d); if (t) open(t); };
   $('trips').addEventListener('click', pick); $('trips').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); pick(e); } });
-  return {open, close, openRoad: async id => { const t = (await RR.trips()).find(x => x.id === id); if (!t) return; await open({date: new Date(t.start).toISOString(), start: t.start, end: t.end, rr: t.id, live: t.id === RR.curId() && running}); }, get map(){ return map; }, get offline(){ return offline; }};
+  return {open, close, loadLeaflet, refresh: () => { if (map && $('mapView').classList.contains('show') && !outline) draw(); }, openRoad: async id => { const t = (await RR.trips()).find(x => x.id === id); if (!t) return; await open({date: new Date(t.start).toISOString(), start: t.start, end: t.end, rr: t.id, live: t.id === RR.curId() && running}); }, get map(){ return map; }, get offline(){ return offline; }};
 })();
 
 // ---------- developer menu + simulator (tap the version 5 times) ----------
@@ -2524,8 +2601,29 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('sel', x===b));
   document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('sel', p.id==='p_'+b.dataset.p));
   if (b.dataset.p==='style') renderLearned();
+  if (b.dataset.p==='roads') RoadDashboard.open();
   try{ localStorage.setItem('kobd_tab', b.dataset.p); }catch{}
 });
+// ---- units: one re-render path for every display (v6.6.0) ----
+function applyUnitLabels(){
+  const set = (id, txt) => { const u = $(id) && $(id).querySelector('.unit'); if (u) u.textContent = txt; };
+  set('t_speed', sLab()); set('t_gspd', sLab()); set('t_mpgTrip', eLab()); set('t_mpgInst', eLab()); set('t_alt', Units.label.elevation()); set('t_range', dLab()); set('t_odo', dLab());
+  const b = $('btnUnits'); if (b) b.textContent = 'Units: ' + (UM() ? 'Metric (km, km/h, L/100 km)' : 'UK imperial (miles, mph, mpg)');
+}
+function applyUnits(){
+  applyUnitLabels(); unitNotes(); tolUi(); limitUi(G.limit); renderLearned(); fillInfo(); rangeAt = 0;
+  if (running) renderFuel(latest.speed || 0); else renderIdle();
+  try{ renderVsExpected(); }catch{}
+  if (odoKm != null) show('odo', odoKm);
+  updateGpsUi(); renderScans(); if (shownScan) showScan(shownScan);
+  if (typeof MapUI !== 'undefined') MapUI.refresh();
+  window.dispatchEvent(new Event('units-changed'));                      // Roads dashboard / reports re-render themselves
+}
+$('btnUnits').onclick = () => Units.setMode(UM() ? 'imperial' : 'metric');
+Units.onChange(applyUnits);
+applyUnitLabels(); unitNotes();
+(function privacyDisclosure(){ const b = $('privacyBody'); if (!b) return; const esc = t => String(t).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  b.innerHTML = '<p>' + esc(RoadPrivacy.NOTE) + '</p><p><b>Contacted automatically (only while you use the feature):</b></p>' + RoadPrivacy.SERVICES.filter(s => s.kind === 'automatic').map(s => '<p><b>' + esc(s.name) + '</b> (' + esc(s.host) + '): ' + esc(s.receives) + ' ' + esc(s.when) + '</p>').join('') + '<p><b>Contacted only when you open a link:</b> ' + RoadPrivacy.SERVICES.filter(s => s.kind === 'you-open').map(s => esc(s.host)).join(', ') + '.</p>'; })();
 renderIdle();                                                         // first paint: nothing live yet, last trip / last known figures
 try{ const t = localStorage.getItem('kobd_tab'); if (t) document.querySelector(`nav button[data-p="${t}"]`)?.click(); }catch{}
 </script>

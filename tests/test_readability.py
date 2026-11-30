@@ -39,8 +39,12 @@ JS = """(big) => {
   if (lim.classList.contains('show')) {
     const sp = document.getElementById('t_speed').getBoundingClientRect(), lr0 = lim.getBoundingClientRect(), sr = lim.querySelector('small').getBoundingClientRect(), lr = sr.width ? {left:Math.min(lr0.left,sr.left), right:Math.max(lr0.right,sr.right), top:lr0.top, bottom:Math.max(lr0.bottom,sr.bottom)} : lr0, v = document.querySelector('#t_speed .val');
     if (lr.left < sp.left || lr.right > sp.right + 1 || lr.top < sp.top || lr.bottom > sp.bottom + 1) bad.push('limit roundel outside the speed tile');
-    for (const n of [v.firstChild, v.querySelector('.unit')]) { const r = document.createRange(); r.selectNode(n); const b = r.getBoundingClientRect();
-      if (b.width && b.right > lr.left + 1 && b.left < lr.right && b.bottom > lr.top && b.top < lr.bottom) bad.push('limit roundel overlaps the speed number'); }
+    // digits are compared by their VISIBLE INK vertically (a large font's content box reaches far below the glyphs); left/right keep the full box. The unit label is compared by its box. (Same refinement as test_layouts.)
+    const ink = n => { const r = document.createRange(); r.selectNode(n); const b = r.getBoundingClientRect(); if (n.nodeType !== 3) return b;
+      const cs = getComputedStyle(n.parentElement), c = document.createElement('canvas').getContext('2d'); c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; const m = c.measureText(n.textContent.trim());
+      return {left: b.left, right: b.right, top: b.top + m.fontBoundingBoxAscent - m.actualBoundingBoxAscent, bottom: b.top + m.fontBoundingBoxAscent + m.actualBoundingBoxDescent, width: b.width}; };
+    for (const n of [v.firstChild, v.querySelector('.unit')]) { const b = ink(n);
+      if (b.width && b.right > lr.left + 1 && b.left < lr.right && b.bottom > lr.top && b.top < lr.bottom) bad.push('limit roundel overlaps the speed number ' + (n.nodeType === 3 ? 'DIGITS' : 'UNIT') + ' ink/box=' + [b.left, b.top, b.right, b.bottom].map(Math.round) + ' roundel+caption=' + [lr.left, lr.top, lr.right, lr.bottom].map(Math.round) + ' text=' + v.firstChild.textContent); }
     if (lim.querySelector('small').scrollHeight > lim.querySelector('small').clientHeight + 1) bad.push('limit caption clipped');
   }
   // --- speed: must exist, big, and the largest number ---
@@ -60,7 +64,7 @@ JS = """(big) => {
   const small = [...pane.querySelectorAll('.sm')].filter(shown); info.small = small.map(t => t.id.slice(2)).join(',');
   for (const t of small) { const f = fs(t.querySelector('.val')); if (f < 32) bad.push(t.id + ' figure ' + f.toFixed(0) + 'px < 32'); }
   // --- basis label (@NN mpg) ---
-  const ba = document.querySelector('#t_range .basis'); if (!shown(ba) || !/^@\\d+ mpg$/.test(ba.textContent.trim())) bad.push('range basis label missing: ' + (ba && ba.textContent));
+  const ba = document.querySelector('#t_range .basis'); if (!shown(ba) || !/^@(\\d+ mpg|[\\d.]+ L\\/100 km)$/.test(ba.textContent.trim())) bad.push('range basis label missing: ' + (ba && ba.textContent));
   else { if (fs(ba) < 14) bad.push('basis label ' + fs(ba) + 'px < 14'); inTile(ba, document.getElementById('t_range'), 'basis label'); }
   // --- remaining lines >= 20, never truncated ---
   const rem = document.getElementById('t_remain');

@@ -52,13 +52,13 @@ for theme in ("day", "night"):
         r = page.evaluate(RATIO)
         check(r[0] >= 12 and r[1] >= 4.5 and r[2] == (theme == "night"), f"{theme}: text contrast {r[0]:.1f}:1, labels {r[1]:.1f}:1, {'light on dark' if r[2] else 'dark on light'}")
 
-# ---- theme: auto from sunrise/sunset at a permitted GPS fix (Bristol, 51.45 N 2.58 W) ----
+# ---- theme: auto from sunrise/sunset at a permitted GPS fix (Bristol, 54.00 N 2.58 W) ----
 def sun_case(iso, want, label):
-    with app(geolocation={"latitude": 51.45, "longitude": -2.58}, permissions=["geolocation"], timezone_id="Europe/London") as page:
+    with app(geolocation={"latitude": 54.00, "longitude": -1.99}, permissions=["geolocation"], timezone_id="Europe/London") as page:
         page.clock.install(time=datetime.datetime.fromisoformat(iso))
         page.reload(); page.wait_for_timeout(600)
         loc = json.loads(page.evaluate("localStorage.getItem('kobd_loc')") or "null")
-        check(loc is not None and abs(loc["lat"] - 51.45) < .01, f"{label}: permitted GPS fix cached for sunrise/sunset")
+        check(loc is not None and abs(loc["lat"] - 54.00) < .01, f"{label}: permitted GPS fix cached for sunrise/sunset")
         check(page.evaluate(THEME) == want, f"{label} -> {want} (theme is {page.evaluate(THEME)}, source {page.evaluate('document.documentElement.dataset.themeSrc')})")
         return page
 # 26 Nov at Bristol: sunrise ~07:35, sunset ~16:10 (UTC=local in winter)
@@ -67,12 +67,12 @@ sun_case("2026-11-26T21:00:00Z", "night", "9 pm, 26 Nov")
 sun_case("2026-11-26T06:30:00Z", "night", "06:30, before sunrise")
 sun_case("2026-11-26T17:30:00Z", "night", "17:30, after sunset")
 sun_case("2026-06-21T20:30:00Z", "day", "21:30 BST midsummer (sun still up)")
-with app(color_scheme="dark", geolocation={"latitude": 51.45, "longitude": -2.58}, permissions=["geolocation"]) as page:
+with app(color_scheme="dark", geolocation={"latitude": 54.00, "longitude": -1.99}, permissions=["geolocation"]) as page:
     page.clock.install(time=datetime.datetime.fromisoformat("2026-11-26T12:00:00Z")); page.reload(); page.wait_for_timeout(600)
     check(page.evaluate(THEME) == "day", "sun beats the phone scheme: phone dark but it is noon -> day")
     page.evaluate("kobdTheme.cycle(); kobdTheme.cycle()")
     check(page.evaluate(THEME) == "night" and page.evaluate(MODE) == "night", "manual night overrides the sun")
-with app(color_scheme="light", geolocation={"latitude": 51.45, "longitude": -2.58}) as page:    # GPS NOT granted
+with app(color_scheme="light", geolocation={"latitude": 54.00, "longitude": -1.99}) as page:    # GPS NOT granted
     page.wait_for_timeout(500)
     check(page.evaluate("localStorage.getItem('kobd_loc')") is None, "no permission -> theme code never asks for GPS or stores a position")
 

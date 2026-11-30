@@ -1,0 +1,23 @@
+{
+ "model": 1,
+ "n": 275,
+ "days": 8,
+ "mape": 0.0242,
+ "routes": {
+  "short_fast": {
+   "litres": 1.178,
+   "lo": 1.131,
+   "hi": 1.227
+  },
+  "longer_smooth": {
+   "litres": 1.493,
+   "lo": 1.434,
+   "hi": 1.554
+  },
+  "hilly_short": {
+   "litres": 0.956,
+   "lo": 0.92,
+   "hi": 0.993
+  }
+ }
+}

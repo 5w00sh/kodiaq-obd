@@ -1,0 +1,38 @@
+#p_roads .atlas{max-width:1100px;margin:auto;display:grid;gap:14px;padding:4px 2px 24px}
+#p_roads .atlas-head{position:static;display:flex;align-items:center;justify-content:space-between;gap:10px;height:auto;background:none;border:0;padding:4px 0}
+.atlas h2,.atlas h3,.atlas p{margin:0}.atlas h2{font-size:clamp(24px,4vw,38px);letter-spacing:-.04em}.atlas h3{font-size:18px}.atlas p{color:var(--mut);line-height:1.5}
+.atlas-metrics,.atlas-rankings,.atlas-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.atlas-metrics>div,.atlas-panel{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:14px;min-width:0}
+.atlas-metrics>div:first-child{border-inline-start:4px solid var(--acc)}.atlas-metrics span{display:block;font-size:13px;color:var(--mut)}.atlas-metrics strong{display:block;font-size:clamp(22px,4vw,36px);font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.atlas-panel>*+*{margin-top:10px}.atlas-controls,.atlas-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.atlas label{display:grid;gap:4px;color:var(--mut);font-size:13px}.atlas-actions label{display:flex;align-items:center}.atlas select,.atlas input:not([type=checkbox]){color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:4px 8px;max-width:100%;min-width:0;font:inherit}
+.atlas summary{cursor:pointer;min-height:44px;align-content:center}.atlas button{min-height:44px}.atlas-rankings .atlas-item{display:flex;width:100%;gap:8px;justify-content:space-between;align-items:center;text-align:left;white-space:normal;box-shadow:none;font-size:14px;padding:8px}.atlas-item b{color:var(--acc)}
+#roads-map{height:clamp(320px,58dvh,680px);isolation:isolate;border-radius:10px;background-color:var(--bg);background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:34px 34px}
+@media(max-width:580px){.atlas-rankings{grid-template-columns:1fr}.atlas-panel{padding:12px}.atlas-head button{font-size:13px}}
+@media(min-width:800px){.atlas-metrics,.atlas-filters{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#highway-report{width:min(780px,96vw);max-height:90dvh;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--txt);padding:16px;overflow:auto}
+#highway-report::backdrop{background:#101927b3}
+.report-head,.report-fields{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px}
+.report-head h2{margin:0;font-size:22px}.report-fields{grid-template-columns:repeat(auto-fit,minmax(165px,1fr));margin:10px 0}
+.report-fields label,#highway-report select{max-width:100%;min-width:0}.report-fields label{display:grid;gap:4px;font-size:14px}.report-fields input,.report-fields select{min-width:0;min-height:44px}
+#highway-report button{min-height:44px;white-space:normal}#highway-report .atlas-actions{justify-content:flex-start;margin:12px 0}
+#report-sheet{background:#fff;color:#192f40;padding:18px;margin:14px 0;font:15px/1.5 system-ui;overflow-wrap:anywhere}
+#report-sheet h1{display:block;color:#112e40;font-size:26px}#report-sheet table{width:100%;border-collapse:collapse;font-size:13px}
+#report-sheet td,#report-sheet th{border-bottom:1px solid #bfcdd2;padding:6px;text-align:left;vertical-align:top}
+#report-sheet canvas,#report-sheet img{width:100%;height:auto;max-height:400px;object-fit:contain}
+@page{size:A4 portrait;margin:16mm}
+@media print{
+ html,body{position:static!important;overflow:visible!important;height:auto!important;background:white!important;padding:0!important}
+ body>*:not(#highway-report){display:none!important}#highway-report{position:static!important;top:0!important;bottom:auto!important;left:0!important;right:auto!important;margin:0!important;transform:none!important;height:auto!important;display:block;border:0;padding:0;width:100%;max-height:none;overflow:visible;background:white}/* a modal <dialog> is top-layer (forced absolute + vertically centred): without top:0/margin:0 a tall sheet starts above page 1 and its heading is lost */
+ #highway-report::backdrop,#highway-report>.report-head,#report-status,#highway-report>div:not(.report-head)>:not(#report-sheet){display:none!important}
+ #report-sheet{margin:0;padding:0;font:10pt/1.4 sans-serif;print-color-adjust:exact}#report-sheet table{font-size:9pt}#report-sheet thead{display:table-header-group;break-after:avoid}#report-sheet tbody tr:first-child{break-before:avoid}#report-sheet td,#report-sheet th{overflow-wrap:normal;word-break:normal;hyphens:none}#report-sheet th:nth-child(1),#report-sheet td:nth-child(1){min-width:28mm}#report-sheet th:nth-child(2),#report-sheet td:nth-child(2){min-width:27mm}#report-sheet th:nth-child(3),#report-sheet td:nth-child(3){min-width:20mm}#report-sheet canvas,#report-sheet img,#report-sheet tr{break-inside:avoid}#report-sheet h3{break-after:avoid}
+}
+
+.road-row{display:block;text-align:left}.road-row .road-line{display:flex;justify-content:space-between;gap:10px}.road-row .road-meta{display:block;font-size:13px;color:var(--mut,#667);margin-top:2px}.road-sections{margin:6px 0 12px 10px;padding-left:10px;border-left:3px solid #2f6df6}.road-sections details{margin:6px 0}
+
+/* v6.7.0 map-first layout: the map is the page; everything else is a short answer or sits behind a disclosure */
+.atlas-map{position:relative}.atlas-map .map-view{position:absolute;top:10px;right:10px;z-index:500;margin:0}.atlas-map .map-view select{min-height:40px;box-shadow:0 1px 6px #0003}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.roads-summary{font-size:15px;color:var(--mut)}.roads-summary b,.roads-summary span{color:var(--txt);font-weight:700}
+#p_roads .atlas-head h2{font-size:clamp(22px,3.4vw,30px)}#roads-legend{font-size:14px}
+#roads-detail:empty{display:none}#roads-hier:empty{display:none}

@@ -1,0 +1,11 @@
+{
+  "_doc": "The ONLY places a committed file may name coordinates. 'fictional' = deliberately made-up round-number anchors for simulators/mocks/tests. 'landmark' = a public place used solely to test council-authority lookup. Never add a coordinate taken from a real journey.",
+  "anchors": [
+    {"name": "fictional test anchor", "kind": "fictional", "lat": 54.0, "lon": -2.0, "radius_km": 25},
+    {"name": "Avonmouth (authority lookup fixture, Bristol City)", "kind": "landmark", "lat": 51.5025, "lon": -2.6989, "radius_km": 3},
+    {"name": "Thornbury (authority lookup fixture, South Gloucestershire)", "kind": "landmark", "lat": 51.6094, "lon": -2.5247, "radius_km": 3},
+    {"name": "Null Island (unknown-jurisdiction fixture)", "kind": "fictional", "lat": 0.0, "lon": 0.0, "radius_km": 5},
+    {"name": "neutral UK-wide default map view", "kind": "fictional", "lat": 54.0, "lon": -3.0, "radius_km": 25}
+  ],
+  "ignore_files": ["tools/privacy_allow_coords.json", "tools/privacy_audit.py", "road/authorities.json.gz", "tests/shared/"]
+}

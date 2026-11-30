@@ -1,10 +1,11 @@
 # Kodiaq OBD (v6 in progress)
 
 Single-file PWA (`index.html`, plain JS, no build) for a Skoda Kodiaq diesel, talking to an iCar2 ELM327 over
-Web Serial (Bluetooth SPP) in Chrome on Android. Offline via `sw.js`. Own git repo (origin 5w00sh/kodiaq-obd), nested inside ~/homelab.
+Web Serial (Bluetooth SPP) in Chrome on Android. Offline via `sw.js`. Own git repo (origin 5w00sh/kodiaq-obd).
 
 ## Hard constraints
-- Single offline page: everything in `index.html` (+ `sw.js`, `manifest.json`, `icon.svg`). No CDNs, no external fonts/scripts/images, no build step. The one exception: vendored libraries in `vendor/` (Leaflet 1.9.4 + its BSD-2 licence, v6.1.6), loaded lazily by the app itself and listed in `sw.js` FILES so they work offline.
+- Offline PWA, plain JS, NO build step, NO CDNs, no external fonts/scripts/images. ARCHITECTURE (amended 29 Nov 2026, owner-approved, supersedes the old "everything in index.html" rule; see MASTER_SPEC.md): the app shell and the OBD/driving code stay in `index.html` (+ `sw.js`, `manifest.json`, `icon.svg`); Kodiaq Intelligence features (road analytics, storage, CSV import, authority, evidence/report, routing, fuel models) live in independent plain-JS modules under `road/` (same layout as V2, compatible schemas/exports). Modules are classic scripts or lazily loaded, must be testable standalone in Node (`tests/test_*.cjs`) without a browser, and every one must be listed in `sw.js` FILES. Vendored libraries in `vendor/` (Leaflet 1.9.4 + BSD-2 licence) stay allowed; no other third-party code without a licence file and a reason.
+- Service worker: delete only caches this app owns (prefix `kodiaq-obd-`), never other caches on the shared origin. Keep V1 storage keys (`kobd_*`, IndexedDB `kobd_road`), manifest identity and deploy path unchanged; schema changes are additive migrations with tests.
 - No secrets, tokens or personal data in the repo: it is PUBLIC.
 - The Drive tab must fit with NO scrolling at 412x915, 915x412, 800x1280, 1280x800 and the system-bar sizes 800x1100, 1280x700, 412x840, 360x690, 760x320 (tests/test_layouts.py enforces it).
 - Network calls only where a stage explicitly allows them (Stage 2: Overpass + Open-Meteo, no keys); GPS routes and motion data stay on the device.
@@ -130,3 +131,12 @@ Never push without OK. Everything stays on-device: no logos/images from the web,
 - `tests/test_engine_cycle.py`: off -> connect -> on -> off 30s+ (paused) -> on (same trip) -> off past the merge window (saved once, 2 stops) -> on (new trip); pre-start battery, auto health scan. ~1.5 min (real timers).
 - `tests/run.sh` runs all; `FAST=1 tests/run.sh` skips the engine cycle.
 - The mock honours ATS0 (no spaces in replies); the app depends on that.
+
+## Privacy by design (PERMANENT - owner requirement, see MASTER_SPEC s13)
+This repo is PUBLIC and the app will be used by other people. Nobody may be able to identify any person's location, home, workplace, regular journeys, vehicle identity (VIN/registration) or private network/infrastructure from the code, docs, tests, assets, metadata or Git history.
+- Synthetic data only. Test/simulator coordinates come ONLY from `tools/privacy_allow_coords.json` (fictional round-number anchors; a few public landmarks solely for authority-lookup tests). Never use or derive coordinates from a real journey; no hard-coded personal start location.
+- Never commit: real journeys/exports/screenshots, IPs/hostnames/domains, credentials, VINs/plates, names/emails, absolute home paths, `__pycache__`/`.pyc`/scratch files. Private notes about home infrastructure go in `~/kodiaq-private-notes/` (outside the repo).
+- No telemetry/analytics/tracking/auto-upload. Any external service that can receive location must be in the `road/privacy.js` SERVICES registry (drives the in-app disclosure) with minimal precision.
+- Privacy zones (auto-detected home/work) apply to exports/shared data/reports, never to the original recordings; council reports contain only relevant sections and defects.
+- Commits use the GitHub noreply identity: `git -c user.name="<name>" -c user.email="138256155+5w00sh@users.noreply.github.com" commit ...` (never a personal email). No history rewrite/force-push/repo deletion without the owner's explicit approval.
+- Before ANY commit that will be published, run `python3 tools/privacy_audit.py --tree`; before ANY publication/deployment also `--history <range> --authors`. The owner's private terms are read from `KODIAQ_PRIVATE_TERMS` (a file outside the repo).

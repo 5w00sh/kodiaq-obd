@@ -39,7 +39,7 @@
     const o = window.__MOCK_GPS === true ? {} : window.__MOCK_GPS;
     const g = mock.gps = Object.assign({
       permission: 'granted', promptAnswer: 'allow', prompts: 0, available: true, dropout: false, acc: 8, speed: 0, dist: 0,
-      lat0: 51.4545, lon0: -2.5879, watches: [], polls: [], cleared: 0, _w: new Map(), _id: 1,
+      lat0: 54.0000, lon0: -2.0000, watches: [], polls: [], cleared: 0, _w: new Map(), _id: 1,
       altAt(d) { return 50 + (d < 100 ? 0 : d < 400 ? (d - 100) * 0.06 : 18); },
       bendAt: 600,                  // metres: the road turns from north to east here
       fix(acc) { const d = this.dist, n = Math.min(d, this.bendAt), lat = this.lat0 + n / 111320, lon = this.lon0 + Math.max(0, d - this.bendAt) / (111320 * Math.cos(lat * Math.PI / 180));
