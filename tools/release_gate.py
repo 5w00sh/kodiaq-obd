@@ -74,7 +74,7 @@ rec("PASS" if not pop else "FAIL", "no Leaflet popup or tooltip use (keeps CVE-2
 code = {f: read(f) for f in ["index.html", "sw.js"] + [f"road/{x}" for x in os.listdir(os.path.join(ROOT, "road")) if x.endswith(".js")]}
 hits = [f for f, t in code.items() if re.search(r"\beval\(|new Function\(|document\.write\(|insertAdjacentHTML|importScripts\(\s*['\"]https?:", t)]
 rec("PASS" if not hits else "FAIL", "no eval, Function constructor, document.write or insertAdjacentHTML", ", ".join(hits))
-inner = sum(t.count("innerHTML") for t in code.values()); BASE_INNER = 47
+inner = sum(t.count("innerHTML") for t in code.values()); BASE_INNER = 46
 rec("PASS" if inner <= BASE_INNER else "FAIL", "innerHTML use does not grow (ratchet toward SI-4)", f"{inner} now, limit {BASE_INNER}")
 # OBD commands: a closed list of read-only requests. Mode 04 (clear codes) is a KNOWN exception until the gateway (SI-3) removes it from the public build.
 cmds = set(re.findall(r"""cmd\(\s*['"`]([0-9A-Za-z]+)""", html))
