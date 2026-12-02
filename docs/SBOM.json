@@ -1,0 +1,105 @@
+{
+  "format": "Kodiaq OBD software bill of materials",
+  "version": 1,
+  "generated": "2026-12-02",
+  "app": "Kodiaq OBD 6.7.4",
+  "note": "Hashes are checked by tools/release_gate.py. After an intentional change to a listed file run: python3 tools/release_gate.py --update-sbom, and review the diff.",
+  "components": [
+    {
+      "name": "Leaflet",
+      "version": "1.9.4",
+      "licence": "BSD-2-Clause",
+      "vendored": true,
+      "source": "https://leafletjs.com (vendored copy; no CDN)",
+      "use": "Trip and road maps",
+      "advisories": [
+        {
+          "id": "CVE-2025-69993",
+          "summary": "Cross-site scripting through bindPopup() with untrusted markup, reported against versions up to 1.9.4",
+          "status": "Not reachable: the app uses no popup, tooltip or content-binding call (enforced by tools/release_gate.py); upgrade when the project publishes a fixed release",
+          "checked": "2026-12-02, from public CVE databases, not from the project's own advisory"
+        }
+      ],
+      "files": [
+        {
+          "path": "vendor/leaflet.js",
+          "sha256": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a"
+        },
+        {
+          "path": "vendor/leaflet.css",
+          "sha256": "a7837102824184820dfa198d1ebcd109ff6d0ff9a2672a074b9a1b4d147d04c6"
+        },
+        {
+          "path": "vendor/LICENSE-leaflet.txt",
+          "sha256": "53e8dc25862014e4324741ca18fbe3611e11d42ef69f59f86ea8c5389647d4cb"
+        }
+      ]
+    },
+    {
+      "name": "Council area boundaries (first-party dataset)",
+      "version": "2025",
+      "licence": "Open Government Licence v3.0 (Office for National Statistics; contains OS data, Crown copyright and database right)",
+      "vendored": false,
+      "use": "On-device council area suggestion; no location leaves the phone",
+      "files": [
+        {
+          "path": "road/authorities.json.gz",
+          "sha256": "04210e72029e36d958bd216e92d6a492285df0bf00fbbe9c7cb687189857f032"
+        },
+        {
+          "path": "road/BOUNDARIES.txt",
+          "sha256": "a5c6c3be4c61717b35dd3532adc014ecbf249bc3de208d2537119bec73aa0042"
+        }
+      ]
+    }
+  ],
+  "servicesContactedAtRuntime": [
+    {
+      "host": "tile.openstreetmap.org",
+      "name": "OpenStreetMap map tiles"
+    },
+    {
+      "host": "overpass-api.de",
+      "name": "OpenStreetMap data (Overpass): speed limits and street names"
+    },
+    {
+      "host": "api.open-meteo.com",
+      "name": "Open-Meteo weather"
+    },
+    {
+      "host": "www.fixmystreet.com",
+      "name": "FixMyStreet / council report links"
+    },
+    {
+      "host": "www.bristol.gov.uk",
+      "name": "Council reporting page"
+    },
+    {
+      "host": "beta.southglos.gov.uk",
+      "name": "Council reporting page"
+    },
+    {
+      "host": "www.gov.uk",
+      "name": "GOV.UK \"report a pothole\" authority finder"
+    },
+    {
+      "host": "www.google.com",
+      "name": "Fault-code look-up (web search)"
+    },
+    {
+      "host": "www.openstreetmap.org",
+      "name": "OpenStreetMap copyright link"
+    }
+  ],
+  "developmentOnly": [
+    {
+      "name": "Playwright for Python and Chromium",
+      "use": "Automated tests; not shipped"
+    },
+    {
+      "name": "Node.js (bundled with Playwright)",
+      "use": "Pure-module tests; not shipped"
+    }
+  ],
+  "packageManagers": "None: no npm, pip or other dependency is installed into the shipped app."
+}
