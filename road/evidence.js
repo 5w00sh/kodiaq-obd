@@ -103,27 +103,20 @@ const RoadEvidence=(()=>{
     const digest=await hashText(JSON.stringify(payload));
     return {id:payload.id,payload,digest};
   }
-  function summary(p){
-    const f=p.features[0],max=p.measurements.reduce((v,m)=>Number.isFinite(m.vPp)?Math.max(v,m.vPp):v,-Infinity);
-    return [p.type+'. '+f.name+' ('+f.direction+'), '+p.location.join(', ')+(p.accuracy!=null?' (approx. ±'+Units.fmt.shortDistance(p.accuracy)+').':'.'),
-      p.independentJourneys+' surveyed journey(s); '+p.features.length+' directional section(s). '+f.dates[0]+' to '+f.dates.at(-1)+'.',
-      'At the first section: '+(f.score==null?'unscored':Math.round(f.score)+'/100 relative condition')+', '+f.confidence.toLowerCase()+' confidence. '+f.trend+'.',
-      Number.isFinite(max)?'Peak-to-peak vertical acceleration up to '+max.toFixed(2)+' m/s².':'',p.inspection,'Reference '+p.defectId+'.'].filter(Boolean).join(' ');
-  }
-  const csvCell=v=>'"'+String(v??'').replace(/^[=+@\t\r]/,"'$&").replace(/"/g,'""')+'"';
-  function exportText(report,format){
-    const p=report.payload;
-    if(format==='JSON')return JSON.stringify(report,null,2);
-    if(format==='GeoJSON')return JSON.stringify({type:'FeatureCollection',reportId:p.id,generated:p.generated,features:p.features.map(({coords,...properties})=>({type:'Feature',properties,geometry:{type:'LineString',coordinates:coords.map(([lat,lon])=>[lon,lat])}}))});
-    if(format==='CSV'){
-      const cols=['t','latitude','longitude','acc','speed','n','vRms','vPp','jerkMax','touched'];
-      return [['reportId','generated',...cols],...p.measurements.map(m=>[p.id,p.generated,m.t,...m.location,...cols.slice(3).map(k=>m[k])])].map(r=>r.map(csvCell).join(',')).join('\r\n');
-    }
-    return summary(p);
+  // External output (screen sheet, PDF, CSV, GeoJSON, JSON, text, clipboard, hand-off link) is built ONLY by ReportSafe from an empty allowlisted structure.
+  // The private saved snapshot (report.payload) keeps the complete record for the owner; nothing is deleted from it and it is never exported as is.
+  async function safe(report){const s=ReportSafe.build(report.payload);return ReportSafe.seal(s,await hashText(ReportSafe.canonical(s)));}
+  const summary=s=>ReportSafe.toText(s);
+  function exportText(s,format){
+    ReportSafe.validate(s);
+    if(format==='JSON')return JSON.stringify(s,null,2);
+    if(format==='GeoJSON')return ReportSafe.toGeoJson(s);
+    if(format==='CSV')return ReportSafe.toCsv(s);
+    return ReportSafe.toText(s);
   }
   function duplicates(report,register){
     return register.filter(r=>r.reported && (r.defectId===report.payload.defectId ||
       (r.direction===report.payload.features[0].direction && distance(r.location,report.payload.location)<=18)));
   }
-  return {types,methodology,create,summary,exportText,duplicates,hash,hashText,parked,driving,selection};
+  return {types,methodology,create,safe,summary,exportText,duplicates,hash,hashText,parked,driving,selection};
 })();

@@ -699,7 +699,7 @@ const KobdSim = SIM ? (function(){
           <div class="tile na wide" id="t_coast"><div class="lab">Coasting on fuel cut</div><div class="val">–<span class="unit">% of moving time</span></div></div>
         </div>
         <p class="note">"Vs expected" compares this trip with what <i>your</i> history predicts for the same trip length, speeds, outside temperature and cold-engine share, so short cold trips aren't marked as bad driving. Needs 8 trips to train.</p>
-        <p class="note">Eco score starts at 100, loses points for harsh accelerating/braking, idling and high revs, gains a little for coasting off the throttle (the TDI uses ~zero fuel then).</p>
+        <p class="note">Eco score starts at 100, loses points for harsh accelerating/braking and high revs, gains a little for coasting off the throttle (the TDI uses ~zero fuel then). Time stopped, including rests, is never scored; it only shows as a measurement. Trips saved before v6.7.4 keep the score they were given.</p>
       </section>
       <section>
         <h2>What it has learned about you</h2>
@@ -768,7 +768,7 @@ const KobdSim = SIM ? (function(){
           <div class="tile na" id="t_regens"><div class="lab">Regens logged</div><div class="val">–</div></div>
         </div>
         <div id="dpfInfo" class="note">Detected on connect.</div>
-        <p class="note" id="noteRegen">The filter burns off soot every few hundred miles ("regen", ~10–20 min of driving). Switching off mid-regen leaves it part-done; repeated interruptions are how DPFs block on short-trip diesels.</p>
+        <p class="note" id="noteRegen">The filter burns off soot every few hundred miles ("regen", usually 10–20 minutes of steady running). The car decides when; nothing here asks you to drive any differently. If you need to stop, do it safely: your safety and how you feel come first. A cleaning that is stopped part-way is left part-done, and a long run of very short trips is how filters block on short-trip diesels.</p>
       </section>
       <section>
         <h2>Health scan</h2>
@@ -776,6 +776,7 @@ const KobdSim = SIM ? (function(){
           <button class="pri" id="btnScan" disabled>Run full scan</button>
           <button id="btnReport" disabled>Share report</button>
         </div>
+        <div class="note" style="margin-top:6px"><label style="margin-right:12px"><input type="checkbox" id="rptVin"> Include the VIN</label><label><input type="checkbox" id="rptTime"> Include the exact time</label> in the shared report. Both are left out unless ticked.</div>
         <div id="scanOut" class="note">Reads every sensor the car supports, plus codes, emissions readiness and the VIN, and saves a snapshot to compare against next time. Runs automatically once a day when you connect, and a lighter learning check every 10 min while driving.</div>
         <h2 style="margin-top:12px">Learned sensor health</h2>
         <div id="learnOut" class="note">Learning…</div>
@@ -855,6 +856,7 @@ const KobdSim = SIM ? (function(){
       <section>
         <h2>Trip log</h2>
         <div class="row"><button id="btnCsv" disabled>Download CSV</button></div>
+        <div class="note">Private file: your complete log, with every reading. Keep it to yourself.</div>
         <div class="note" id="logInfo">0 samples. Logs ~1 sample/second while connected.</div>
       </section>
       <section>
@@ -886,6 +888,7 @@ const KobdSim = SIM ? (function(){
 <script src="road/sensors.js"></script>
 <script src="road/analytics.js"></script>
 <script src="road/authority.js"></script>
+<script src="road/reportsafe.js"></script>
 <script src="road/evidence.js"></script>
 <script src="road/report-ui.js"></script>
 <script src="road/events.js"></script>
@@ -1311,7 +1314,7 @@ function saveTrip(){
           ...(tg.km >= 0.3 ? {gpsKm:+tg.km.toFixed(2), ascent:Math.round(tg.ascent), descent:Math.round(tg.descent), route:simplifyRoute(tg.route, 15, 150).map(p=>[+p[0].toFixed(5), +p[1].toFixed(5), p[2]==null ? null : Math.round(p[2])]),
             spdErr:tg.spdN >= 10 ? +((tg.spdObd/tg.spdGps - 1)*100).toFixed(1) : null, overPct:tg.limS >= 20 ? +(tg.overS/tg.limS*100).toFixed(0) : null} : {}),
           ...FuelLedger.stampPrice(ledger(), price, Date.now()),          // v6.7.3: the price of the day travels with the journey (never recalculated from today's price)
-          wx:tg.wx || null, hacc:st.hacc, hbrk:st.hbrk, per10:m.per10, idlePct:m.idlePct, hiPct:m.hiPct, coastPct:m.coastPct, score:m.score});
+          wx:tg.wx || null, hacc:st.hacc, hbrk:st.hbrk, per10:m.per10, idlePct:m.idlePct, hiPct:m.hiPct, coastPct:m.coastPct, score:m.score, scoreV:SCORE_V});
   tripsCache = h.slice(-300); RoadStore.captureOutlines([h.at(-1)]).catch(e=>log('Journey archive: '+e.message)); store.set('trips', tripsCache); saveSince(); store.set('bands', bands);
   renderLearned();
 }
@@ -1354,12 +1357,17 @@ function styleUpdate(dtH){
   if (rpm > 2500) st.hiS += dtS;
   if (latest.coolant!=null && latest.coolant < 60 && lph!=null) st.coldL += lph*dtH;
 }
+// SCORE METHOD 2 (v6.7.4). Method 1 also subtracted up to 20 points for the share of time stopped with the engine running, which penalised rest.
+// A stopped engine-on period cannot be reliably told apart from a needed or voluntary rest, so it is no longer scored at all: it stays a measurement (the Idling tile, idle litres and cost).
+// Stored trips keep the score and method they were saved with; scoreV marks new ones. Older trips are re-scored with method 2 ONLY inside comparisons, from their stored components.
+const SCORE_V = 2;
+const scoreV2 = (per10, hiPct, coastPct) => Math.max(0, Math.min(100, 100 - Math.min(35, per10*6) - Math.min(20, hiPct*1.5) + Math.min(10, coastPct*0.3)));
+const scoreForCompare = t => t.score == null ? null : (t.scoreV === SCORE_V ? t.score : (Number.isFinite(t.per10) && Number.isFinite(t.hiPct) && Number.isFinite(t.coastPct) ? scoreV2(t.per10, t.hiPct, t.coastPct) : null));
 function styleMetrics(){
   const miles = tripKm()/KM_PER_MILE, run = Math.max(st.runS,1), mov = Math.max(st.moveS,1);
   const per10 = miles > 0.5 ? (st.hacc+st.hbrk)/miles*10 : 0;
   const idlePct = st.idleS/run*100, hiPct = st.hiS/run*100, coastPct = st.coastS/mov*100;
-  let score = 100 - Math.min(35, per10*6) - Math.min(20, idlePct*0.8) - Math.min(20, hiPct*1.5) + Math.min(10, coastPct*0.3);
-  score = Math.max(0, Math.min(100, score));
+  const score = scoreV2(per10, hiPct, coastPct);          // method 2 (v6.7.4): time stopped with the engine running, including any rest, is measured but never scored
   return {miles, per10, idlePct, hiPct, coastPct, score: st.runS > 60 ? score : null};
 }
 function renderStyle(){
@@ -1384,7 +1392,7 @@ function renderLearned(){
   const trips = store.get('trips', []);
   $('trips').innerHTML = trips.length ? trips.slice(-6).reverse().map(t=>{
     const d = new Date(t.date);
-    return `<div class="trip" role="button" tabindex="0" data-d="${t.date}"><span>${d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})} ${d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}: ${dNum(tKm(t)).toFixed(1)} ${dLab()} · <b style="color:var(--txt)">${t.mpg?ecoTxt(t.mpg):'–'}</b>${t.score!=null?' · score '+Math.round(t.score):''}${t.stops&&t.stops.length?' · '+t.stops.length+' stop'+(t.stops.length>1?'s':''):''}${t.ascent!=null?' · ↑'+t.ascent+' m':''}</span><b class="chev" aria-hidden="true">›</b></div>`; }).join('') : 'None yet.';
+    return `<div class="trip" role="button" tabindex="0" data-d="${t.date}"><span>${d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})} ${d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}: ${dNum(tKm(t)).toFixed(1)} ${dLab()} · <b style="color:var(--txt)">${t.mpg?ecoTxt(t.mpg):'–'}</b>${t.score!=null?' · score '+Math.round(t.score)+(t.scoreV===SCORE_V?'':' (earlier method)'):''}${t.stops&&t.stops.length?' · '+t.stops.length+' stop'+(t.stops.length>1?'s':''):''}${t.ascent!=null?' · ↑'+t.ascent+' m':''}</span><b class="chev" aria-hidden="true">›</b></div>`; }).join('') : 'None yet.';
   // insights
   const ins = [], real = trips.filter(t=>t.miles >= 1 && t.mpg);
   const totMi = real.reduce((a,t)=>a+t.miles,0);
@@ -1400,7 +1408,7 @@ function renderLearned(){
   const idleL = real.reduce((a,t)=>a+(t.idleL||0),0);
   if (idleL > 0.2){                                                                  // priced at what each journey's fuel actually cost then, never at today's price; journeys with no known price are left out of the £ figure
     const led = ledger(), priced = real.map(t=>({t, p:FuelLedger.tripPrice(t, led)})).filter(x=>x.p && x.t.idleL > 0), idleGbp = priced.reduce((a,x)=>a+x.t.idleL*x.p.ppl, 0);
-    ins.push(`Idling has used <b>${idleL.toFixed(1)} L${priced.length ? ' (about £'+idleGbp.toFixed(2)+(priced.length < real.filter(t=>t.idleL>0).length ? ' on journeys with a known price' : '')+')' : ''}</b>, ${(idleL/(UM() ? totMi*KM_PER_MILE : totMi)*100).toFixed(1)} L per 100 ${UM() ? 'km' : 'miles'}. Switch off for waits over a minute if Start-Stop doesn't.`);
+    ins.push(`Time stopped with the engine running has used <b>${idleL.toFixed(1)} L${priced.length ? ' (about £'+idleGbp.toFixed(2)+(priced.length < real.filter(t=>t.idleL>0).length ? ' on journeys with a known price' : '')+')' : ''}</b>, ${(idleL/(UM() ? totMi*KM_PER_MILE : totMi)*100).toFixed(1)} L per 100 ${UM() ? 'km' : 'miles'}. Switch off for waits over a minute if Start-Stop doesn't.`);
   }
   if (real.length >= 6){
     const sorted = [...real].sort((a,b)=>a.per10-b.per10), half = Math.floor(sorted.length/2);
@@ -1422,12 +1430,12 @@ function renderLearned(){
   } else ins.push(`Expected-economy model: learning (${model?model.n:0}/8 trips).`);
   if (regens.length){
     const cut = regens.filter(r=>!r.completed).length;
-    ins.push(`DPF: ${regens.length} regen${regens.length>1?'s':''} logged, ${cut ? `<b style="color:var(--warn)">${cut} interrupted</b>. Try to finish them with a longer drive.` : 'all completed 👍'}`);
+    ins.push(`DPF: ${regens.length} regen${regens.length>1?'s':''} logged, ${cut ? `<b style="color:var(--warn)">${cut} stopped part-way</b>.` : 'all completed 👍'}`);
   }
-  const scored = real.filter(t=>t.score!=null);
+  const scored = real.map(t=>({t, v:scoreForCompare(t)})).filter(x=>x.v!=null);
   if (scored.length >= 3){
-    const last = scored[scored.length-1].score, base = scored.slice(0,-1).reduce((a,t)=>a+t.score,0)/(scored.length-1);
-    ins.push(`Last trip scored <b>${Math.round(last)}</b> vs your usual <b>${Math.round(base)}</b>.`);
+    const last = scored[scored.length-1].v, base = scored.slice(0,-1).reduce((a,x)=>a+x.v,0)/(scored.length-1), recalced = scored.some(x=>x.t.scoreV !== SCORE_V);
+    ins.push(`Last trip scored <b>${Math.round(last)}</b> vs your usual <b>${Math.round(base)}</b>.${recalced ? ' <span style="color:var(--mut)">Earlier trips are re-scored with the current method for this comparison only; their saved scores are unchanged.</span>' : ''}`);
   }
   $('insights').innerHTML = ins.map(x=>`<div style="padding:4px 0">• ${x}</div>`).join('');
 }
@@ -1491,7 +1499,7 @@ function renderDpf(){
   const b = $('regen');
   if (dpf.active){
     const mins = dpf.since ? (Date.now()-dpf.since)/60000 : 0;
-    b.innerHTML = `🔥 <b>DPF cleaning (regen) in progress</b>, ${mins.toFixed(0)} min so far. Keep driving if you can (ideally ${Math.round(mphToDisp(50))}+ ${sLab()} for 10–15 min). Avoid switching off.`;
+    b.innerHTML = `🔥 <b>The engine is cleaning its exhaust filter</b>, ${mins.toFixed(0)} min so far. It usually takes 10–20 minutes of steady running. Stopping safely whenever you need to is always fine.`;
     b.classList.add('show');
   } else b.classList.remove('show');
   fitFill();
@@ -1633,7 +1641,7 @@ async function loop(){
 // =====================================================================
 // HEALTH SCAN + LEARNING MODE
 // =====================================================================
-const APP_VERSION = '6.7.3';
+const APP_VERSION = '6.7.4';
 // confident decoders for standard mode-01 PIDs (anything else is stored as raw hex)
 const DEC = {
   '04':['Engine load','%',b=>b[0]*100/255], '05':['Coolant','°C',b=>tempC(b[0])], '0B':['Intake manifold pressure','kPa',b=>b[0]],
@@ -1792,18 +1800,18 @@ function showScan(sc){
     + Object.entries(sc.sweep.out).map(([k,o])=>`<div>${k==='BATT'?'ATRV':'01'+k} ${o.label||''}: ${o.ok ? (o.v!=null ? rawShow(o)+(o.extra?' ('+o.extra+')':'')+' <span>raw '+o.raw+'</span>' : '<span>raw '+o.raw+'</span>') : '<span style="color:var(--bad)">no reply</span>'}</div>`).join('') + '</details>';
   $('btnReport').disabled = false;
 }
-function reportText(sc){
+function reportText(sc, opt = {}){        // v6.7.4: a shared report leaves out the VIN and the exact time unless the owner ticks them (the scan on screen and in the log is unchanged)
   const d = new Date(sc.date);
-  return `Kodiaq OBD v${APP_VERSION} health scan, ${d.toLocaleString('en-GB')} (${sc.auto?'auto':'manual'}, engine ${sc.state})\n`
-    + (sc.vin?`VIN ${sc.vin}\n`:'') + `Protocol ${sc.proto} · ${sc.supported} PIDs supported\n\nSUMMARY\n`
+  return `Kodiaq OBD v${APP_VERSION} health scan, ${opt.time ? d.toLocaleString('en-GB') : d.toLocaleDateString('en-GB')} (${sc.auto?'auto':'manual'}, engine ${sc.state})\n`
+    + (sc.vin && opt.vin ? `VIN ${sc.vin}\n` : '') + `Protocol ${sc.proto} · ${sc.supported} PIDs supported\n\nSUMMARY\n`
     + sc.verdict.map(x=>`[${x.lvl.toUpperCase()}] ${UT(x.txt)}`).join('\n')
     + (sc.monitors?`\n\nREADINESS\nComplete: ${sc.monitors.ok.join(', ')||'none'}\nIncomplete: ${sc.monitors.inc.join(', ')||'none'}`:'')
     + `\n\nREADINGS\n` + Object.entries(sc.sweep.out).map(([k,o])=>`${k==='BATT'?'ATRV':'01'+k}\t${o.label||''}\t${o.ok?(o.v!=null?rawShow(o)+(o.extra?' ('+o.extra+')':'')+' [raw '+o.raw+']':'raw '+o.raw):'no reply'}`).join('\n')
     + (scans.length>1 ? `\n\nCHANGES VS PREVIOUS\n`+UT(diffScans(sc, scans[scans.length-2]).join('\n')) : '') + '\n';
 }
 async function shareReport(){
-  const sc = scans[scans.length-1]; if (!sc) return; const txt = reportText(sc);
-  const name = 'kodiaq-health-'+sc.date.slice(0,16).replace(/[:T]/g,'-')+'.txt';
+  const sc = scans[scans.length-1]; if (!sc) return; const opt = {vin: $('rptVin').checked, time: $('rptTime').checked}, txt = reportText(sc, opt);
+  const name = 'kodiaq-health-'+(opt.time ? sc.date.slice(0,16).replace(/[:T]/g,'-') : sc.date.slice(0,10))+'.txt';
   try{ if (navigator.canShare && navigator.canShare({files:[new File([txt],name,{type:'text/plain'})]})){ await navigator.share({files:[new File([txt],name,{type:'text/plain'})], title:'Kodiaq health scan'}); return; } }catch(e){ if (e.name==='AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt],{type:'text/plain'})); a.download = name; a.click();
 }
@@ -2011,7 +2019,7 @@ async function connect(){
     await stop(asleep ? 'Adapter asleep' : 'Not connected'); }
 }
 async function stop(msg){
-  if (!demo && dpf.active && msg==='Stopped' && !confirm('A DPF regen is in progress. Stopping the app is fine, but switching the ENGINE off now interrupts the clean. Stop the app?')) return;
+  if (!demo && dpf.active && msg==='Stopped' && !confirm('The engine is cleaning its exhaust filter. Stopping this app does not affect that. Stop the app?')) return;
   if (demo && dpf.active) logRegen(false);
   if (demo && _sfBackup){ sinceFill = _sfBackup; _sfBackup = null; if (_cumBackup){ obdCum = _cumBackup; _cumBackup = null; } }
   if (demo && _bandsBackup){ bands = _bandsBackup; _bandsBackup = null; }
@@ -2048,9 +2056,11 @@ let _sfBackup=null, _cumBackup=null, _bandsBackup=null, _regBackup=null, _ibBack
 function startDemo(){ showAsleep(false); ds = 0; fuelReset(); fuelWin = [0,1,2].map(()=>[performance.now(), 62]); fuelMed = 62; tripOpen = false; _regBackup = [...regens]; _ibBackup = {...idleBase}; _sfBackup = {...sinceFill}; _cumBackup = {...obdCum}; _bandsBackup = JSON.parse(JSON.stringify(bands)); trip = {km:0, L:0, idleL:0, t0:null, odo0:null}; lastInt = null; newStyle(); $('fuelMethod').textContent='Fuel source: demo (simulated).'; demo = true; running = true; ui(true); gpsStart(); setStatus('Demo','on'); log('Demo mode, simulated data'); loop(); }
 
 // ---------- CSV ----------
+// A text cell that starts with = + - @ tab or CR would be run as a formula by a spreadsheet; it gets a leading quote. Numbers (and numeric-looking text such as -5) are untouched.
+function csvCellSafe(v){ if (v == null) return ''; if (typeof v === 'number') return String(v); let t = String(v); if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }
 function csv(){
   const cols = ['t','speed','rpm','throttle','load','coolant','oil','iat','amb','volt','lph','mpgTrip','egt','dpfTrig','regen','fuel','gpsKmh','alt','limit'];
-  const rows = [cols.join(',')].concat(samples.map(s=>cols.map(c=>s[c]==null?'':(typeof s[c]==='number'?s[c].toFixed(2):s[c])).join(',')));
+  const rows = [cols.join(',')].concat(samples.map(s=>cols.map(c=>s[c]==null?'':(typeof s[c]==='number'?s[c].toFixed(2):csvCellSafe(s[c]))).join(',')));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}));
   a.download = 'kodiaq-obd-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.csv'; a.click();
@@ -2170,7 +2180,7 @@ function setTank(){
 const STALE = {t_mpgTrip:['Trip average','Last trip avg'], t_cost:['Trip cost','Last trip cost'], t_range:['Range','Range · last known'], t_remain:['Estimated remaining','Remaining · last known']};
 function unitNotes(){
   const km = UM(), d = x => Math.round(dNum(x * KM_PER_MILE));
-  const a = $('noteRegen'); if (a) a.innerHTML = 'The filter burns off soot every few hundred '+(km ? 'km' : 'miles')+' ("regen", ~10–20 min of driving). Switching off mid-regen leaves it part-done; repeated interruptions are how DPFs block on short-trip diesels.';
+  const a = $('noteRegen'); if (a) a.innerHTML = 'The filter burns off soot every few hundred '+(km ? 'km' : 'miles')+' ("regen", usually 10–20 minutes of steady running). The car decides when; nothing here asks you to drive any differently. If you need to stop, do it safely: your safety and how you feel come first. A cleaning that is stopped part-way is left part-done, and a long run of very short trips is how filters block on short-trip diesels.';
   const b = $('noteRange'); if (b) b.innerHTML = 'Litres left = fuel level (PID 2F) × tank size, smoothed over ~90 s so it doesn\'t jump with slosh. Range uses your last ~'+d(50)+' '+dLab()+' of trips (then this trip, then '+(km ? (Units.LKM_TO_MPG/40).toFixed(1)+' L/100 km' : '40 mpg')+'). Amber under '+d(80)+' '+dLab()+', red under '+d(40)+' '+dLab()+'. When the level jumps 10%+ while you\'re stationary the app logs a fill-up and asks for the receipt litres, which feeds the pump calibration.';
   const g = $('noteGps'); if (g) g.innerHTML = 'GPS runs only while connected or in Demo, in the foreground, and rests when you\'re stationary. It is optional: nothing from the car depends on it. "OBD vs GPS" is how far the car\'s speed reading is from true GPS speed. Weather (Open-Meteo) and speed limits (OpenStreetMap) are best-effort look-ups, cached, and sent with a rounded position (weather ~'+(km ? '1 km' : '0.6 mi')+', limits by map tile). Your route is stored on this phone only.';
   const h = $('hBands'); if (h) h.textContent = km ? 'Your economy by speed' : 'Your mpg by speed';
@@ -2666,7 +2676,7 @@ const RR = (function(){
   }
   async function endTrip(){ if (!cur) { RoadWaves.reset(); o.noiseDone = false; return; } const c = cur; if (acc) second(); const tail = RoadWaves.take(true); if (tail.length && c.chunk.length){ const row = c.chunk.at(-1); row.waveforms = (row.waveforms || []).concat(tail); } RoadWaves.reset(); acc = null; await flush(true); if (cur === c) cur = null; o.rowsThisTrip = 0; o.noiseDone = false; view(); }
   // ---- export (CSV + JSON). Contains GPS locations: always confirmed first. ----
-  const csvOf = list => [['trip', ...ROW_COLS].join(',')].concat(list.flatMap(t => t.rows.map(r => [t.id, ...ROW_COLS.map(c => r[c] == null ? '' : r[c])].join(',')))).join('\n') + '\n';
+  const csvOf = list => [['trip', ...ROW_COLS].join(',')].concat(list.flatMap(t => t.rows.map(r => [t.id, ...ROW_COLS.map(c => csvCellSafe(r[c]))].join(',')))).join('\n') + '\n';
   async function exportTrips(ids, label){
     const zones = RoadPrivacy.zones();
     if (!confirm('This export contains your GPS locations (where you drove, and when).' + (zones.length ? '\n\nPlaces you start or end at often (' + zones.length + ') are left out automatically. For a complete copy use Roads > More > Save full backup.' : '') + ' Only share it with people you trust.\n\nContinue?')) return false;

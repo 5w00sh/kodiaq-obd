@@ -81,95 +81,83 @@ const HighwayReports=(()=>{
     }
     return {type:file.type,bytes:file.size,sha256:checksum,preview};
   }
-  function graph(features,history){
-    const c=element('canvas');c.width=800;c.height=240;c.setAttribute('aria-label',history?'Measured daily condition history':'Surveyed section geometry with north up');c.setAttribute('role','img');
+  function graph(sections){      // surveyed geometry only (north up); no per-day history: that would show on which days the owner drove here
+    const c=element('canvas');c.width=800;c.height=240;c.setAttribute('aria-label','Surveyed section geometry with north up');c.setAttribute('role','img');
     const g=c.getContext('2d');g.fillStyle='#eff4f6';g.fillRect(0,0,c.width,c.height);
-    let lines=[];
-    if(history){
-      for(const f of features)if(f.history.length)lines.push(f.history.map(v=>[Date.parse(v.date),v.score]));
-    }else{
-      const scale=Math.cos(features[0].coords[0][0]*Math.PI/180);
-      lines=features.map(f=>f.coords.map(p=>[p[1]*scale,p[0]]));
-    }
-    if(!lines.length){g.fillStyle='#273849';g.fillText('Insufficient eligible history',20,30);return c;}
-    let x0=Infinity,x1=-Infinity,y0=history?0:Infinity,y1=history?100:-Infinity;
-    for(const path of lines)for(const [x,y] of path){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
-    const sx=730/Math.max(history?86400000:.00001,x1-x0),sy=170/Math.max(history?1:.00001,y1-y0),k=Math.min(sx,sy);
-    const px=x=>history?40+(x-x0)*sx:400+(x-(x0+x1)/2)*k;
-    const py=y=>history?195-(y-y0)*sy:115-(y-(y0+y1)/2)*k;
-    g.strokeStyle='#bf533c';g.fillStyle='#bf533c';g.lineWidth=4;
-    for(const path of lines){g.beginPath();path.forEach(([x,y],i)=>i?g.lineTo(px(x),py(y)):g.moveTo(px(x),py(y)));g.stroke();
-      if(history)for(const [x,y] of path){g.beginPath();g.arc(px(x),py(y),4,0,7);g.fill();}}
-    g.fillStyle='#263c4b';g.font='16px sans-serif';g.fillText(history?'Condition / 100':'N ↑   Surveyed geometry',14,22);
-    g.fillText(history?new Date(x0).toISOString().slice(0,10)+' — '+new Date(x1).toISOString().slice(0,10):'Highlighted sections · WGS84 · relative local scale',14,228);return c;
+    const lines=sections.filter(f=>f.geometry.length>1);
+    if(!lines.length){g.fillStyle='#273849';g.fillText('Location point only',20,30);return c;}
+    const scale=Math.cos(lines[0].geometry[0][0]*Math.PI/180),L=lines.map(f=>f.geometry.map(p=>[p[1]*scale,p[0]]));
+    let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+    for(const path of L)for(const [x,y] of path){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+    const k=Math.min(730/Math.max(.00001,x1-x0),170/Math.max(.00001,y1-y0));
+    const px=x=>400+(x-(x0+x1)/2)*k,py=y=>115-(y-(y0+y1)/2)*k;
+    g.strokeStyle='#bf533c';g.lineWidth=4;
+    for(const path of L){g.beginPath();path.forEach(([x,y],i)=>i?g.lineTo(px(x),py(y)):g.moveTo(px(x),py(y)));g.stroke();}
+    g.fillStyle='#263c4b';g.font='16px sans-serif';g.fillText('N \u2191   Surveyed geometry',14,22);g.fillText('Highlighted sections \u00b7 WGS84 \u00b7 relative local scale',14,228);return c;
   }
-  function article(report){
-    const p=report.payload,a=element('article');a.id='report-sheet';
-    a.append(element('p','HIGHWAY MAINTENANCE  /  SURVEY EVIDENCE'),element('h1',p.type),element('p',p.id+' · generated '+p.generated),
-      element('p',p.defectId+' · '+p.authority),element('h3','Inspection request'),element('p',E.summary(p)),
-      element('p',p.authorityCaution+' Coverage is limited to the selected surveyed sections.'),graph(p.features,false),graph(p.features,true));
-    if(p.statement)a.append(element('h3','User-supplied account'),element('p',p.statement));
-    const table=element('table'),head=element('tr');for(const h of ['Section / direction','Inspection coordinates','Score / 100','Survey evidence'])head.append(element('th',h));table.append(head);
-    for(const f of p.features){const tr=element('tr');for(const val of [f.name+' · '+f.direction,f.coords[0].join(', '),f.score==null?'Unscored':Math.round(f.score)+' · '+f.confidence,
-      f.journeys+' journey(s), '+f.dates.join(', ')+'. '+f.explanation+' '+f.defects.join(', ')])tr.append(element('td',val));table.append(tr);}
-    if(p.period)a.append(element('p','Survey month (UTC): '+p.period));
-    if(p.sourceDigests.length)a.append(element('p','Original selected row groups: '+p.sourceDigests.map(g=>g.count+' rows · SHA-256 '+g.sha256).join('; ')));
-    if(p.measurements.length<=12){
-      a.append(element('h3','Recorded measurements'));
-      for(const m of p.measurements)a.append(element('p',new Date(m.t).toISOString()+' · speed '+(m.speed==null?'unknown':Units.fmt.speed(m.speed))+' · '+(m.n??'unknown')+' samples · vertical RMS '+(m.vRms??'unknown')+' m/s² · peak-to-peak '+(m.vPp??'unknown')+' m/s² · peak jerk '+(m.jerkMax??'unknown')+' m/s³.'));
-    }
-    a.append(table,element('h3','Method and limitations'),element('p',p.methodology),element('p','GPS fix uncertainty and phone sampling vary. The section endpoints are approximate. An impact in a one-second aggregate can occur anywhere in that interval.'));
-    for(const f of p.attachments){
-      if(f.preview?.startsWith('data:image/jpeg;base64,')){const img=element('img');img.src=f.preview;img.alt='User-selected photographic evidence';a.append(img);}
-      a.append(element('p',f.type+' · '+f.bytes+' bytes · original file SHA-256 '+f.sha256));
-    }
-    a.append(element('h3','Integrity'),element('p',p.measurements.length+' selected measurement(s). SHA-256 of the JSON measurements: '+p.measurementsSha256),
-      element('p','Report payload SHA-256: '+report.digest+'. Recompute over UTF-8 JSON.stringify(payload) from the JSON export. Hashes support integrity checks; origin and authenticity require independent verification.'));
+  function article(s){
+    const a=element('article');a.id='report-sheet';
+    a.append(element('p','HIGHWAY MAINTENANCE  /  SURVEY EVIDENCE'),element('h1',s.type),element('p',s.ref+' \u00b7 report date '+s.day),
+      element('p',s.authority.name),element('h3','Inspection request'),element('p',E.summary(s)),
+      element('p',s.authority.caution+' Coverage is limited to the selected surveyed sections.'),graph(s.sections));
+    if(s.statement)a.append(element('h3','User-supplied account'),element('p',s.statement));
+    const table=element('table'),head=element('tr');for(const h of ['Section / direction','Inspection coordinates','Condition','Survey evidence'])head.append(element('th',h));table.append(head);
+    for(const f of s.sections){const tr=element('tr');for(const val of [f.name+' \u00b7 '+f.direction,f.geometry[0]?f.geometry[0].join(', '):'',f.condition+' \u00b7 '+f.confidence+' confidence',
+      f.passes+' pass(es) on '+f.days+' day(s); trend: '+f.trend.toLowerCase()+'. '+f.labels.join(', ')])tr.append(element('td',val));table.append(tr);}
+    if(s.period)a.append(element('p','Survey month (UTC): '+s.period));
+    a.append(table,element('h3','Method and limitations'),element('p',s.method.text),...s.limitations.map(t=>element('p',t)),element('p',s.withheld));
+    for(const f of s.photos){const img=element('img');img.src=f.data;img.alt='User-selected photographic evidence (metadata removed)';a.append(img);}
+    a.append(element('h3','Integrity'),element('p','Report SHA-256: '+s.integrity.sha256+'. Recompute over the canonical JSON of this report with the integrity field set to null. Hashes support integrity checks; origin and authenticity require independent verification.'));
     return a;
   }
   // Display units changed: rebuild the printable sheet and the preview text from the canonical payload (the stored report itself never changes).
   window.addEventListener('units-changed',()=>{
     if(!dialog||!dialog.open||!current)return;
-    const sheet=document.getElementById('report-sheet');if(sheet)sheet.replaceWith(article(current));
-    const pv=body&&body.querySelector('.report-review p');if(pv)pv.textContent=E.summary(current.payload);
+    const sheet=document.getElementById('report-sheet');if(sheet&&current.safe)sheet.replaceWith(article(current.safe));
+    const pv=body&&body.querySelector('.report-review p');if(pv&&current.safe)pv.textContent=E.summary(current.safe);
   });
   async function show(report,allowOptions){
     E.parked();current=report;shell('Review highway evidence');const p=report.payload;
+    const safe=await E.safe(report);report.safe=safe;       // the closed external report; nothing below reads the private snapshot except the register and follow-up
     const list=await RoadStore.all('register');registerEntry=list.find(x=>x.id===report.id);
     const duplicate=E.duplicates(report,list);
     if(duplicate.length)body.append(element('strong','Already reported nearby · '+(duplicate[0].reference||duplicate[0].reported)+'. Check the register before opening another case.'));
-    const hint=await HighwayAuthority.lookup(...p.location,p.accuracy);
+    const hint=await HighwayAuthority.lookup(...safe.location,safe.locationPrecisionM);
     if(current!==report || !dialog.open)return;
-    const preview=element('div');preview.className='report-review';preview.append(element('p',E.summary(p)),element('p',p.authority+' · '+p.authorityCaution));
+    const preview=element('div');preview.className='report-review';preview.append(element('p',E.summary(safe)),element('p',safe.authority.name+' · '+safe.authority.caution));
     body.append(preview);
+    // Disclosure preview: every value that will leave the phone, from the same object as every export. Sharing stays off until it is acknowledged.
+    const review=element('details');review.id='report-disclosure';review.open=true;review.append(element('summary','What will be shared'));
+    review.append(element('p','This list is the whole report. Exports, copied text, the print sheet and the council link are made only from it. Your private records and complete backups are not part of it.'));
+    const dt=element('table');for(const [k,v] of ReportSafe.previewRows(safe)){const tr=element('tr');tr.append(element('td',k),element('td',String(v)));dt.append(tr);}
+    review.append(dt,element('p',safe.withheld));
+    if(/\b\d{1,2}:\d{2}\b/.test(safe.statement))review.append(element('p','Your own account contains a time. It will be shared as you wrote it. Edit it and regenerate if you do not want that.'));
+    if((p.attachments||[]).some(a=>!a.preview))review.append(element('p','Videos and other attachments that cannot be cleaned stay private on this phone and are not included.'));
+    const ack=field(review,'I have reviewed what will be shared','checkbox');ack.id='report-ack';
+    body.append(review);
+    const gated=[];
     const services=element('div');services.className='atlas-actions';
     const choose=select(services,'Reporting service',[hint.name,'Bristol City Council form','South Gloucestershire Council form','UK authority finder']);
     const open=button('Parked · confirm, copy & open service',()=>{
       E.parked();if(!navigator.onLine)throw Error('Reconnect before opening the council service.');
       if(duplicate.length && !confirm('An existing report is recorded. Open the reporting service to review or follow up?'))return;
       const url=[hint.url,HighwayAuthority.bristol,HighwayAuthority.south,HighwayAuthority.gateway][choose.selectedIndex];
-      const copied=navigator.clipboard?.writeText(E.summary(p));
+      const copied=navigator.clipboard?.writeText(E.summary(safe));
       copied?.catch(()=>message('Service opened. Clipboard permission unavailable. Use Copy description or select the preview text.'));
       window.open(url,'_blank','noopener,noreferrer');
       update(report.id,{opened:new Date().toISOString()}).catch(e=>message(e.message));
       message('Service opened. Record the date and council reference after you submit.');
     });
-    services.append(open);body.append(services,element('p','Confirm only while parked. Opening the service may share the selected coordinates. You submit the council form yourself.'));
+    gated.push(open);services.append(open);body.append(services,element('p','Confirm only while parked. Opening the service shares the location shown in the list above. You submit the council form yourself.'));
     const actions=element('div');actions.className='atlas-actions';
-    actions.append(button('Copy description',()=>copy(E.summary(p))),button('Copy GPS',()=>copy(p.location.join(', '))),
-      button('Copy supporting details',()=>copy(p.id+' · '+p.generated+' · '+p.inspection+' · '+p.measurementsSha256)));
+    const cd=button('Copy description',()=>copy(E.summary(safe))),cg=button('Copy GPS',()=>copy(safe.location.join(', '))),cs=button('Copy supporting details',()=>copy(safe.ref+' \u00b7 '+safe.day+' \u00b7 SHA-256 '+safe.integrity.sha256));
+    gated.push(cd,cg,cs);actions.append(cd,cg,cs);
     body.append(actions);if(allowOptions)makeOptions(draftOpts);
     const exports=element('div');exports.className='atlas-actions';
-    exports.append(button('Print / Save A4 PDF',()=>window.print()));
-    for(const f of ['CSV','GeoJSON','JSON','TXT'])exports.append(button(f,()=>download(p.id+'.'+f.toLowerCase(),E.exportText(report,f),f==='CSV'?'text/csv':f==='TXT'?'text/plain':'application/json')));
-    for(const [i,file] of p.attachments.entries())exports.append(button('Save original attachment '+(i+1),async()=>{
-      if(!confirm('Export the unredacted original file, including any embedded metadata?'))return;
-      const original=await RoadStore.transaction('media','readonly',s=>RoadStore.request(s('media').get(file.sha256)));
-      if(!original)throw Error('Original attachment unavailable.');
-      const blob=await (await fetch(original.data)).blob();
-      download('evidence-'+(i+1)+'.'+file.type.split('/')[1],blob,file.type);
-    }));
-    body.append(exports,article(report));
+    const pr=button('Print / Save A4 PDF',()=>window.print());gated.push(pr);exports.append(pr);
+    for(const f of ['CSV','GeoJSON','JSON','TXT']){const b=button(f,()=>download(safe.ref+'.'+f.toLowerCase(),E.exportText(safe,f),f==='CSV'?'text/csv':f==='TXT'?'text/plain':'application/json'));gated.push(b);exports.append(b);}
+    const gate=()=>{for(const b of gated)b.disabled=!ack.checked;};ack.onchange=gate;gate();
+    body.append(exports,article(safe));
     body.append(element('p','Boundary source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right 2025.'));
     editRegister(registerEntry);
     const follow=element('div');body.append(follow);followUp(report,registerEntry,follow).catch(e=>{follow.textContent=e.message;});
