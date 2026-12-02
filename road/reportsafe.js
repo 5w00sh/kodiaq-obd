@@ -138,9 +138,9 @@ const ReportSafe = (() => {
       properties: {road: x.name, direction: x.direction, lengthM: x.lengthM, condition: x.condition, confidence: x.confidence, trend: x.trend, passes: x.passes, days: x.days, labels: x.labels},
       geometry: x.geometry.length > 1 ? {type: 'LineString', coordinates: x.geometry.map(c => [c[1], c[0]])} : {type: 'Point', coordinates: x.geometry[0] ? [x.geometry[0][1], x.geometry[0][0]] : []}}))}, null, 2);
   }
-  function toText(s) {
-    const f = s.sections[0] || {};
-    return [s.type + '. ' + (f.name || 'Road') + (f.direction ? ' (' + f.direction + ')' : '') + ', ' + s.location.join(', ') + ' (location good to about ' + s.locationPrecisionM + ' m).',
+  function toText(s, fmtLen) {                                  // fmtLen: optional metres -> text in the owner's display units; data formats (CSV, GeoJSON, JSON) stay metric
+    const L = fmtLen || (m => m + ' m'), f = s.sections[0] || {};
+    return [s.type + '. ' + (f.name || 'Road') + (f.direction ? ' (' + f.direction + ')' : '') + ', ' + s.location.join(', ') + ' (location good to about ' + L(s.locationPrecisionM) + ').',
       'Observed on ' + (s.observed.firstDay === s.observed.lastDay ? s.observed.firstDay : (s.observed.firstDay + ' to ' + s.observed.lastDay)) + '; passes: ' + s.observed.passes + '; separate days: ' + s.observed.days + '.',
       f.condition ? 'Condition at the first section: ' + f.condition + ', ' + f.confidence.toLowerCase() + ' confidence; trend: ' + f.trend.toLowerCase() + '.' : '',
       s.impact ? 'Strongest recorded impact: ' + s.impact.band + ' (' + s.impact.note + ')' : '', 'Reference ' + s.ref + '.'].filter(Boolean).join(' ');

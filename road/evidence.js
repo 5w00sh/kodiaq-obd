@@ -106,13 +106,14 @@ const RoadEvidence=(()=>{
   // External output (screen sheet, PDF, CSV, GeoJSON, JSON, text, clipboard, hand-off link) is built ONLY by ReportSafe from an empty allowlisted structure.
   // The private saved snapshot (report.payload) keeps the complete record for the owner; nothing is deleted from it and it is never exported as is.
   async function safe(report){const s=ReportSafe.build(report.payload);return ReportSafe.seal(s,await hashText(ReportSafe.canonical(s)));}
-  const summary=s=>ReportSafe.toText(s);
+  const lenFmt=()=>typeof Units!=='undefined'&&Units.fmt&&Units.fmt.shortDistance?Units.fmt.shortDistance:null;
+  const summary=s=>ReportSafe.toText(s,lenFmt());
   function exportText(s,format){
     ReportSafe.validate(s);
     if(format==='JSON')return JSON.stringify(s,null,2);
     if(format==='GeoJSON')return ReportSafe.toGeoJson(s);
     if(format==='CSV')return ReportSafe.toCsv(s);
-    return ReportSafe.toText(s);
+    return ReportSafe.toText(s,lenFmt());
   }
   function duplicates(report,register){
     return register.filter(r=>r.reported && (r.defectId===report.payload.defectId ||

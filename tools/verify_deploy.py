@@ -60,7 +60,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(); c = b.new_context(viewport={"width": 412, "height": 915}); c.add_init_script("window.__KOBD_SW = true; try{localStorage.setItem('kobd_splashDay', new Date().toLocaleDateString('sv'))}catch(e){}")
     errs = []; v1 = c.new_page(); v2 = c.new_page(); v1.on("pageerror", lambda e: errs.append("v1 " + str(e))); v2.on("pageerror", lambda e: errs.append("v2 " + str(e)))
     U1, U2 = BASE + "/kodiaq-obd/index.html", BASE + "/kodiaq-obd-v2/index.html"
-    v1.goto(U1); wait_sw(v1); old_ver = v1.evaluate("APP_VERSION"); v1.evaluate(SEED1); v1.reload(); v1.wait_for_timeout(800); snap1 = v1.evaluate(SNAP, "kobd_road"); sw1 = v1.evaluate("caches.keys()")
+    v1.goto(U1); wait_sw(v1); old_ver = v1.evaluate("APP_VERSION"); v1.evaluate(SEED1); v1.evaluate("localStorage.removeItem('kobd_fuelLogMig')"); v1.reload(); v1.wait_for_timeout(800); snap1 = v1.evaluate(SNAP, "kobd_road"); sw1 = v1.evaluate("caches.keys()")
     check(old_ver and len(snap1["ls"]) >= 12 and snap1["idbVersion"] >= 1 and len(snap1["idb"]["trips"]) == 2 and snap1["idb"]["chunks"], f"OLD V1 {old_ver} seeded with production-shaped data: {len(snap1['ls'])} settings keys, road DB v{snap1['idbVersion']} with {len(snap1['idb']['trips'])} trips, caches {sw1}")
     v2.goto(U2); wait_sw(v2); v2_ver = v2.evaluate("APP_VERSION"); v2.evaluate(SEED2); v2.reload(); v2.wait_for_timeout(800); snap2 = v2.evaluate(SNAP, "ki_v2_road"); check(v2_ver and snap2["idb"] and any(k.startswith("ki_v2_") for k in snap2["ls"]), f"V2 {v2_ver} seeded on the same origin: caches {snap2['caches']}")
     # the two apps share an origin: their localStorage keys must partition cleanly by prefix

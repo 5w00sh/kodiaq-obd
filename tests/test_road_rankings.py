@@ -1,7 +1,7 @@
 """Test 28 (v6.6.0): hierarchical road rankings in the browser + units in the Roads dashboard and printed reports.
 Synthetic named/unnamed roads, plus (local only, skipped if absent) a REAL multi-journey export ONLY when $KODIAQ_REAL_CSV is set.
 The real file is read in place and never copied into the repo; only aggregate counts are printed."""
-import os, re, json, subprocess, shutil
+import re, os, json, subprocess, shutil
 from common import app, check, OUT, ROOT
 import pathlib
 
@@ -83,11 +83,11 @@ if shutil.which("pdftotext"):
         def pdf_text(tag):
             page.emulate_media(media='print'); f = OUT / f"units-{tag}.pdf"; page.pdf(path=str(f), prefer_css_page_size=True); page.emulate_media(media='screen')
             return " ".join(subprocess.run(["pdftotext", "-layout", str(f), "-"], capture_output=True, text=True).stdout.split())
-        acc = page.evaluate("RoadStore.all('reports').then(a => a[0].payload.accuracy)"); ft = round(acc / 0.3048)
-        imp = pdf_text("imperial"); check("speed 28 mph" in imp and f"±{ft} ft" in imp and "km/h" not in imp, f"imperial PDF: speed in mph (45 km/h = 28 mph), GPS +-{ft} ft (stored {acc} m), no km/h")
+        prec = page.evaluate("RoadStore.all('reports').then(a => RoadEvidence.safe(a[0])).then(s => s.locationPrecisionM)"); imp_len = page.evaluate("p => Units.fmt.shortDistance(p)", prec)
+        imp = pdf_text("imperial"); check(f"good to about {imp_len}" in imp and "km/h" not in imp and "mph" not in imp and re.search(r"(?<!vehicle )\bspeed\b(?!-\s?adjusted)", imp.lower()) is None, f"imperial PDF: location precision in the display unit ({imp_len}), no speed in any unit")
         page.evaluate("Units.setMode('metric')"); page.wait_for_timeout(500)          # the dialog is OPEN: the sheet must re-render itself
-        met = pdf_text("metric"); check("speed 45 km/h" in met and f"±{acc} m" in met and "mph" not in met and " ft" not in met, f"same open report, switched to metric: speed 45 km/h, GPS +-{acc} m, no mph/ft (re-rendered immediately)")
-        check(page.evaluate("RoadStore.all('reports').then(a => a[0].digest)") == digest and page.evaluate("RoadStore.all('reports').then(a => a[0].payload.measurements[0].speed)") == payload_speed == 45, "the stored report (digest and canonical speed 45 km/h) is unchanged by switching units")
+        met = pdf_text("metric"); check(f"good to about {prec} m" in met and "mph" not in met and imp_len not in met, f"same open report, switched to metric: precision {prec} m, no mph/ft (re-rendered immediately)")
+        check(page.evaluate("RoadStore.all('reports').then(a => a[0].digest)") == digest and page.evaluate("RoadStore.all('reports').then(a => a[0].payload.measurements[0].speed)") == payload_speed == 45, "the private stored report (digest and canonical speed 45 km/h) is unchanged by switching units")
         check(not page.errors, "no JS errors " + str(page.errors))
 
 # ---- REAL export (local only) ----
