@@ -62,7 +62,7 @@ with app(viewport=(412, 915), mock=False) as page:
 
     # --- 3. DPF regen ---
     go(page, "dpf", 60); wait(page, "dpf.active === true", 40000)
-    page.wait_for_selector("#regen.show", timeout=10000); check("regen" in page.inner_text("#regen").lower(), "DPF scenario: regen banner shown from PID 8B (multi-frame)")
+    page.wait_for_selector("#regen.show", timeout=10000); check("exhaust filter" in page.inner_text("#regen").lower(), "DPF scenario: filter-cleaning banner shown from PID 8B (multi-frame)")
     wait(page, "dpf.egt != null && dpf.egt > 580", 20000); check(True, f"EGT from PID 78: {page.evaluate('Math.round(dpf.egt)')} °C")
     page.click("#btnStop"); page.wait_for_timeout(400)
 

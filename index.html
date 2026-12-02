@@ -1499,7 +1499,7 @@ function renderDpf(){
   const b = $('regen');
   if (dpf.active){
     const mins = dpf.since ? (Date.now()-dpf.since)/60000 : 0;
-    b.innerHTML = `🔥 <b>The engine is cleaning its exhaust filter</b>, ${mins.toFixed(0)} min so far. It usually takes 10–20 minutes of steady running. Stopping safely whenever you need to is always fine.`;
+    b.innerHTML = `🔥 <b>Engine cleaning its exhaust filter</b>, ${mins.toFixed(0)} min so far (usually 10–20). Stopping safely is always fine.`;
     b.classList.add('show');
   } else b.classList.remove('show');
   fitFill();
