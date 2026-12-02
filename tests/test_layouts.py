@@ -12,7 +12,7 @@ JS = """() => {
   if (getComputedStyle(fc).display !== 'none') {
     const fr = fc.getBoundingClientRect();
     if (fr.bottom > pane.querySelector('.drive').getBoundingClientRect().top + 1) bad.push('fill-up card overlaps the tile grid');
-    for (const e of fc.querySelectorAll('span,input,button')) { const r = e.getBoundingClientRect(); if (r.right > fr.right + 1 || r.bottom > fr.bottom + 1 || r.width < 20) bad.push('fill-up card: ' + e.id + ' clipped'); }
+    for (const e of fc.querySelectorAll('span,input,button')) { if (!e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.right > fr.right + 1 || r.bottom > fr.bottom + 1 || r.width < 20) bad.push('fill-up card: ' + e.id + ' clipped'); }
   }
   const lim = document.getElementById('limit');
   if (lim.classList.contains('show')) {
@@ -59,6 +59,15 @@ for theme in ("night", "day"):
             bad = page.evaluate(JS)
             check(not bad and page.is_visible("#fillCard"), f"{theme} {w}x{h} fill-up card: grid shrinks, nothing clipped" + ("" if not bad else ": " + "; ".join(bad)))
             page.screenshot(path=str(OUT / f"layout-{theme}-{w}x{h}-fillcard.png"))
+            # the validation message ("Type the litres ...") is hidden until Save is tapped with nothing valid: test it VISIBLE, with the box focused (the card is then pinned) as on the phone
+            page.evaluate("fillMsg('Type the litres from the receipt, e.g. 42.30'); document.getElementById('fillLit').focus()"); page.wait_for_timeout(300)
+            bad = page.evaluate("""(() => { const bad = [], c = document.getElementById('fillCard'), cr = c.getBoundingClientRect(), m = document.getElementById('fillMsg'), mr = m.getBoundingClientRect();
+              if (m.hidden || !m.getClientRects().length) bad.push('message not shown'); if (m.scrollWidth > m.clientWidth + 1 || m.scrollHeight > m.clientHeight + 1) bad.push('message text clipped');
+              for (const e of c.querySelectorAll('span,input,button')) { if (!e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.right > cr.right + 1 || r.bottom > cr.bottom + 1 || r.left < cr.left - 1 || r.width < 20) bad.push(e.id + ' clipped with the message shown'); }
+              if (cr.bottom > innerHeight + 1 || cr.right > innerWidth + 1 || cr.top < -1) bad.push('card off screen with the message shown');
+              const inp = document.getElementById('fillLit').getBoundingClientRect(); if (mr.top < inp.bottom - 1 && mr.left < inp.right && mr.right > inp.left) bad.push('message overlaps the input'); return bad; })()""")
+            check(not bad, f"{theme} {w}x{h} fill-up card with the validation message VISIBLE: nothing clipped, nothing overlapping" + ("" if not bad else ": " + "; ".join(bad)))
+            page.evaluate("fillMsg(''); document.getElementById('fillLit').blur()"); page.wait_for_timeout(200)
             page.evaluate("limitUi(30)"); page.wait_for_timeout(100)                  # speed-limit roundel on for the rest of the checks
             bad = page.evaluate(JS)
             check(not bad and page.is_visible("#limit"), f"{theme} {w}x{h} limit roundel fits beside the speed" + ("" if not bad else ": " + "; ".join(bad)))

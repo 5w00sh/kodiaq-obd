@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Run every test; screenshots land in tests/out/. Needs: python3 + playwright (chromium installed).
+# Run every test; screenshots land in a fresh tests/out/run-<time>-<pid>/ per run. Needs: python3 + playwright (chromium installed).
 # Fast tests first; the engine-cycle test takes ~1.5 min (real 30 s engine-off timer). FAST=1 skips it.
 set -e
 cd "$(dirname "$0")"
+export KOBD_OUT="${KOBD_OUT:-$PWD/out/run-imperial-$(date +%Y%m%d-%H%M%S)-$$}"; mkdir -p "$KOBD_OUT"; echo "run output directory: $KOBD_OUT"   # unique per run: no stale screenshots or results
 # Standalone (no browser) tests run under Node: system node, else the one bundled with Playwright.
 NODE="$(command -v node || python3 -c 'import playwright,os;print(os.path.join(os.path.dirname(playwright.__file__),"driver","node"))')"
 "$NODE" test_road_model.cjs
@@ -17,12 +18,14 @@ NODE="$(command -v node || python3 -c 'import playwright,os;print(os.path.join(o
 "$NODE" test_events.cjs
 "$NODE" test_names.cjs
 "$NODE" test_privacy_core.cjs
+"$NODE" test_fuelledger.cjs
 python3 test_demo.py
 python3 test_connect.py
 python3 test_layouts.py
 python3 test_dtc.py
 python3 test_theme_splash.py
 python3 test_fuel.py
+python3 test_fill_entry.py
 python3 test_readability.py
 python3 test_v604.py
 python3 test_isotp.py

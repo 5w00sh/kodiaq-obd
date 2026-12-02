@@ -546,6 +546,24 @@ const KobdSim = SIM ? (function(){
   #fillCard span{flex:1 1 200px;font-weight:600}
   #fillCard input{flex:1 1 120px;min-width:0;font:inherit;font-size:var(--fs-m);padding:9px 10px;border-radius:var(--r-s);border:1px solid var(--line);background:var(--bg);color:var(--txt)}
   #fillCard button{padding:9px 14px;min-width:0}
+  #fillCard .fillmsg{flex:1 1 100%;font-weight:600;color:var(--bad,#e5484d)}
+  /* v6.7.3: while the litres box has focus (Android keyboard open, viewport shrunk) the card is NEVER hidden by the fit/hot rules and the tile grid steps aside */
+  #p_drive.filltyping #fillCard{display:flex!important}
+  #p_drive.filltyping .drive,#p_drive.filltyping #emptyHint,#p_drive.filltyping #regen{display:none!important}
+  #fuelForm{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0;padding:10px;border:1px solid var(--acc);border-radius:var(--r-s);background:var(--card2)}
+  #fuelForm[hidden],#fuelMoving[hidden],#fuelDraftNote[hidden]{display:none}
+  #fuelForm .wide{grid-column:1/-1}
+  #fuelForm label{display:flex;flex-direction:column;gap:3px;font-size:var(--fs-xs);color:var(--mut);font-weight:600;min-width:0}
+  #fuelForm input,#fuelForm select{font:inherit;font-size:var(--fs-m);padding:9px 10px;border-radius:var(--r-s);border:1px solid var(--line);background:var(--bg);color:var(--txt);min-width:0;width:100%;box-sizing:border-box}
+  #fuelForm .ffgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  #fuelForm .ffbtns{display:flex;flex-wrap:wrap;gap:8px} #fuelForm .ffbtns button{padding:9px 14px;min-width:0}
+  #fuelForm .fillmsg{font-weight:600;color:var(--bad)}
+  .fuelwarn{color:var(--warnTxt);background:var(--warnBg);border-radius:var(--r-s);padding:8px 10px}
+  #fuelList .flrow{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+  #fuelList .fltxt{flex:1 1 220px;font-size:var(--fs-s)} #fuelList button{padding:8px 12px;min-width:0}
+  #fuelList .est{color:var(--warn)} #fuelList .ok{color:var(--ok)}
+  #fuelStatsBody details{margin-top:6px} #fuelStatsBody summary{cursor:pointer;font-weight:600;color:var(--txt)} #fuelStatsBody .ev{font-size:var(--fs-xs)}
+  @media (max-width:360px){ #fuelForm{grid-template-columns:1fr} #fuelForm .ffgrid{grid-template-columns:1fr} }
   @media (orientation:landscape) and (max-height:500px){ #fillCard{padding:4px 10px;margin-bottom:6px;gap:6px} #fillCard input,#fillCard button{padding:4px 10px} #fillCard span{font-size:var(--fs-xs)} }
   #regen.show{display:block}
   @media (max-width:520px){ #regen{font-size:var(--fs-s);padding:9px 12px} }
@@ -645,7 +663,7 @@ const KobdSim = SIM ? (function(){
   <!-- DRIVE -->
   <div class="pane sel" id="p_drive">
     <div id="regen"></div>
-    <div id="fillCard" role="status"><span id="fillTxt"></span><input id="fillLit" type="number" inputmode="decimal" step="0.1" min="1" max="80" placeholder="Litres from receipt?" aria-label="Litres from receipt"><button class="pri" id="fillSave">Save</button><button id="fillSkip">Skip</button></div>
+    <div id="fillCard" role="status"><span id="fillTxt"></span><input id="fillLit" type="text" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="7" placeholder="Litres from receipt?" aria-label="Litres from receipt"><button class="pri" id="fillSave">Save</button><button id="fillSkip">Skip</button><span id="fillMsg" class="fillmsg" role="alert" hidden></span></div>
     <div id="emptyHint">Ignition on → Connect · or tap Demo</div>
     <div class="drive">
       <div class="tile hero na" id="t_speed"><div class="lab">Speed</div><div class="val">–<span class="unit">mph</span></div>
@@ -792,11 +810,33 @@ const KobdSim = SIM ? (function(){
       <section>
         <h2>Fill-ups &amp; calibration</h2>
         <div class="row">
-          <button id="btnFill">I just brimmed the tank</button>
+          <button id="btnFill">Add fill-up</button>
           <button id="btnPrice">Diesel price</button>
         </div>
         <div class="note" id="fillInfo"></div>
-        <div id="history" style="margin-top:8px"></div>
+        <div id="fuelMoving" class="note fuelwarn" hidden>Driving? Finish fill-up details when you're parked. Anything you've typed is kept.</div>
+        <div id="fuelDraftNote" class="note" hidden></div>
+        <div id="fuelForm" hidden role="group" aria-label="Fill-up details">
+          <label class="wide">Date and time<input id="ff_t" type="datetime-local"></label>
+          <label>Litres added<input id="ff_l" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" maxlength="8" placeholder="e.g. 45.20"></label>
+          <label>Pump price £ per litre<input id="ff_p" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" maxlength="8" placeholder="e.g. 1.459"></label>
+          <label>Discount, pence per litre<input id="ff_d" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" maxlength="8" placeholder="optional"></label>
+          <label>Total paid £<input id="ff_tot" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" maxlength="9" placeholder="worked out for you"></label>
+          <label class="wide">Tank<select id="ff_full"><option value="1">Filled to full</option><option value="0">Part fill</option></select></label>
+          <div class="wide note" id="ff_sum" aria-live="polite"></div>
+          <details class="wide" id="ff_more"><summary>More details</summary>
+            <div class="ffgrid">
+              <label id="ff_odo_l">Odometer<input id="ff_odo" type="text" inputmode="decimal" autocomplete="off" maxlength="9" placeholder="from the car if connected"></label>
+              <label>Fixed discount £<input id="ff_fx" type="text" inputmode="decimal" autocomplete="off" maxlength="8" placeholder="optional"></label>
+              <label>Station<input id="ff_st" type="text" autocomplete="off" maxlength="80" placeholder="optional"></label>
+              <label>Notes<input id="ff_nt" type="text" autocomplete="off" maxlength="300" placeholder="optional"></label>
+            </div>
+          </details>
+          <div class="wide row ffbtns"><button class="pri" id="ff_save" type="button">Save</button><button id="ff_close" type="button">Close</button><button id="ff_discard" type="button">Discard</button><button id="ff_del" type="button" hidden>Delete</button></div>
+          <div class="wide fillmsg" id="ff_msg" role="alert" hidden></div>
+        </div>
+        <div id="fuelList" style="margin-top:8px"></div>
+        <details id="fuelStats" style="margin-top:8px"><summary>Costs, economy &amp; calibration</summary><div id="fuelStatsBody" class="note"></div></details>
       </section>
       <section>
         <h2>Fuel data</h2>
@@ -842,6 +882,7 @@ const KobdSim = SIM ? (function(){
 <script src="road/storage.js"></script>
 <script src="road/units.js"></script>
 <script src="road/fuel.js"></script>
+<script src="road/fuelledger.js"></script>
 <script src="road/sensors.js"></script>
 <script src="road/analytics.js"></script>
 <script src="road/authority.js"></script>
@@ -975,7 +1016,8 @@ const ecoTxt = (mpgVal, dp = 1) => mpgVal == null ? '–' : mpgToDisp(mpgVal).to
 const distTxt = (km, dp = 0) => dNum(km).toFixed(dp) + ' ' + dLab();
 const UT = txt => String(txt).replace(/‹d:(-?[\d.]+)›/g, (_, k) => Math.round(dNum(+k)) + ' ' + (UM() ? 'km' : 'miles')).replace(/‹v:(-?[\d.]+)›/g, (_, k) => Math.round(Units.speed(+k)) + ' ' + sLab());   // stored messages carry canonical ‹d:KM› / ‹v:KMH› tokens, resolved at display time
 let cal = store.get('cal', 1.0);                     // multiplier: pump litres / OBD litres
-let sinceFill = store.get('sinceFill', {km:0, L:0});  // raw (uncalibrated) since last brim
+let sinceFill = store.get('sinceFill', {km:0, L:0});  // raw (uncalibrated) since the last full fill (derived from the ledger since v6.7.3; kept for older versions)
+let obdCum = store.get('obdCum', {km:0, L:0});        // running total of raw OBD distance and fuel since v6.7.3 (never reset): fill-ups are pinned to it, so a receipt can be added or corrected later
 let price = store.get('price', 1.45);                 // £ per litre
 
 async function detectSupport(){
@@ -1021,7 +1063,7 @@ function integrate(speedKmh, lphRaw){
   if (dt <= 0 || dt > 0.003) return 0;                // skip gaps > ~10s (e.g. while reading codes)
   const dkm = (speedKmh||0)*dt, dLraw = (lphRaw||0)*dt;
   trip.km += dkm; if ((speedKmh||0) > 30*KM_PER_MILE) trip.fastKm = (trip.fastKm||0) + dkm; trip.L += dLraw*cal; if ((speedKmh||0) < 2) trip.idleL += dLraw*cal;
-  sinceFill.km += dkm; sinceFill.L += dLraw;
+  sinceFill.km += dkm; sinceFill.L += dLraw; obdCum.km += dkm; obdCum.L += dLraw;
   return dt;
 }
 function tripKm(){ return (trip.odo0!=null && odoKm!=null && odoKm-trip.odo0 >= 0.3) ? odoKm-trip.odo0 : trip.km; }
@@ -1043,7 +1085,7 @@ function renderFuel(speedKmh){
   show('litres', trip.L, 2);
   showCost(trip.L, tripKm());
   latest.mpgTrip = mpg(tripKm(), trip.L); latest.lph = lph;
-  if (Math.random() < 0.05) store.set('sinceFill', sinceFill);
+  if (Math.random() < 0.05) saveSince();
 }
 function fillInfo(){
   $('fillInfo').innerHTML = 'Since last brim: <b>'+distTxt(sinceFill.km, 1)+'</b>, OBD fuel '+(sinceFill.L*cal).toFixed(1)+' L'
@@ -1051,35 +1093,210 @@ function fillInfo(){
     + '<br>Calibration ×'+cal.toFixed(3)+' · Diesel £'+price.toFixed(3)+'/L';
   const af = store.get('autoFills', []).slice(-1)[0];
   if (af) $('fillInfo').innerHTML += `<br>Last detected fill: ${af.date.slice(0,10)}, about ${af.estL} L from the gauge${af.receipt ? ', receipt '+af.receipt.toFixed(1)+' L' : ''}.`;
-  const h = store.get('fills', []);
-  $('history').innerHTML = h.length ? '<div class="note">Fill-ups (real '+(UM() ? 'economy' : 'mpg')+' from the pump):</div>' + h.slice(-8).reverse().map(f=>
-    `<div class="note">${f.date}: ${distTxt(tKm(f))}, ${f.litres.toFixed(1)} L → <b style="color:var(--txt)">${ecoTxt(f.mpg)}</b>${f.obdMpg?' (OBD said '+mpgToDisp(f.obdMpg).toFixed(1)+')':''}</div>`).join('') : '';
+  renderFuelList(); renderFuelStats();
 }
-function brim(){
-  const first = !store.get('fillStarted', false);
-  if (first){
-    if (!confirm('Start fill-up tracking now?\n\nFill to the first click every time. The NEXT brim gives your first real mpg.')) return;
-    sinceFill = {km:0, L:0}; store.set('sinceFill', sinceFill); store.set('fillStarted', true); fillInfo(); return;
-  }
-  const lit = parseFloat(prompt('Litres added at the pump (brimmed to first click):', ''));
-  if (!(lit > 0)) return;
-  recordFill(lit, false);
+// =====================================================================
+// FUEL LEDGER (v6.7.3). The rules live in road/fuelledger.js (pure, tested in Node); this is the storage + screens.
+// kobd_fuelLog = fill-up records (one per refuel, vehicle-independent); kobd_fills / kobd_autoFills are the older records and are never rewritten (autoFills.receipt mirrors the litres).
+// kobd_calBase = the calibration before the ledger; the live calibration is ALWAYS recomputed from it + the valid full-to-full tanks, so edits and deletes can never compound.
+// =====================================================================
+const ledger = () => store.get('fuelLog', []);
+const fEsc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function saveSince(){ store.set('sinceFill', sinceFill); store.set('obdCum', obdCum); }
+function fuelMigrate(){                                                             // once: copy the existing history into the ledger, keep the originals untouched
+  if (store.get('fuelLogMig', 0) >= 1) return;
+  const ts = store.get('trips', []).map(t=>Date.parse(t.date)).filter(x=>x>0), started = store.get('fillStarted', false);
+  const es = FuelLedger.migrate({fills:store.get('fills', []), autoFills:store.get('autoFills', []), fillStarted:started, sinceFill, earliestMs:ts.length ? Math.min(...ts) : null, nowMs:Date.now()});
+  obdCum = started ? {km:sinceFill.km, L:sinceFill.L} : {km:0, L:0};                // the last full fill is where this counter reads zero
+  store.set('calBase', cal); store.set('fuelLog', es); store.set('obdCum', obdCum); store.set('fuelLogMig', 1);
 }
-function recordFill(lit, quiet){                    // shared by the brim button and the auto-detected fill card
-  const miles = sinceFill.km/KM_PER_MILE;
-  const real = (miles/(lit/L_PER_GAL));
-  const obdL = sinceFill.L;                        // raw OBD litres over same distance
-  const obdMpg = mpg(sinceFill.km, obdL*cal);
-  if (obdL > 2 && miles > 50){                     // only calibrate on meaningful tanks
-    const newCal = lit/obdL;
-    cal = Math.abs(newCal-cal) > 0.5 ? newCal : (cal*0.5 + newCal*0.5); // smooth after first
-    store.set('cal', cal);
+// where the OBD counter stood at time t: exact when it is "now"; else rebuilt from the journeys saved since (null when a journey straddles t, or the data is not there)
+function obdAt(tMs){
+  if (!(tMs > 0)) return null;
+  if (tMs >= Date.now() - 120000) return {cumKm:+obdCum.km.toFixed(3), cumL:+obdCum.L.toFixed(3), approx:false};
+  let km = 0, L = 0;
+  for (const tr of store.get('trips', [])){
+    const s0 = Date.parse(tr.date); if (isNaN(s0)) continue;
+    if (s0 >= tMs - 300000){ km += (tr.km != null ? tr.km : (tr.miles||0)*KM_PER_MILE); L += (tr.litres||0)/(cal||1); }
+    else if ((tr.end || s0) > tMs) return null;                                      // this journey started before the fill and ended after it: cannot be split
   }
-  const h = store.get('fills', []);
-  h.push({date:new Date().toISOString().slice(0,10), miles, litres:lit, mpg:real, obdMpg, km:+sinceFill.km.toFixed(3), lPer100: sinceFill.km > 0.05 ? +(lit/sinceFill.km*100).toFixed(3) : null});   // legacy miles/mpg kept; km + L/100 km added (canonical)
-  store.set('fills', h);
-  if (miles < 50){ const msg = 'Only '+distTxt(sinceFill.km)+' were logged by the app since the last brim. Real economy recorded, but calibration skipped (drive with the app connected for the whole tank).'; if (quiet) log(msg); else alert(msg); }
-  sinceFill = {km:0, L:0}; store.set('sinceFill', sinceFill); fillInfo();
+  if (running && trip.t0 != null){ if (trip.t0 >= tMs - 300000){ km += trip.km; L += trip.L/(cal||1); } else return null; }
+  const ck = obdCum.km - km, cl = obdCum.L - L;
+  return ck >= -0.05 && cl >= -0.05 ? {cumKm:+Math.max(0, ck).toFixed(3), cumL:+Math.max(0, cl).toFixed(3), approx:true} : null;
+}
+function ledgerWithEvidence(){ return FuelLedger.sorted(ledger()).map(e => (e.obd || !e.full || e.tKnown === false) ? e : {...e, obd:obdAt(Date.parse(e.t))}); }
+function recalcFuel(){                                                              // calibration, "since last fill" and the screens, all derived from the ledger
+  const es = ledgerWithEvidence(), auto = store.get('autoFills', []);
+  const pend = FuelLedger.pendingDetections(auto, es).map(d => d.obd ? d : {...d, obd:obdAt(Date.parse(d.date))});
+  const c = FuelLedger.calibrate(FuelLedger.periods(es, pend), store.get('calBase', cal));
+  if (Math.abs(c.cal - cal) > 1e-12){ cal = c.cal; store.set('cal', cal); }
+  const anchors = [...es.filter(e=>e.full && e.obd).map(e=>({t:Date.parse(e.t), obd:e.obd})), ...pend.filter(d=>FuelLedger.isFullGauge(d) && d.obd).map(d=>({t:Date.parse(d.date), obd:d.obd}))].sort((a,b)=>a.t-b.t);
+  const last = anchors.at(-1);
+  if (last){ sinceFill = {km:Math.max(0, obdCum.km - last.obd.cumKm), L:Math.max(0, obdCum.L - last.obd.cumL)}; saveSince(); }
+  if (es.some(e=>e.full)) store.set('fillStarted', true);
+  fillInfo();
+}
+function entryFields(e){ return {t:e.t, litres:e.litres, price:e.price, discPpl:e.discPpl, discFixed:e.discFixed, total:e.total, full:e.full, odoKm:e.odoKm, station:e.station, notes:e.notes}; }
+function mirrorReceipt(did, litres){ if (!did) return; const list = store.get('autoFills', []), a = list.find(x=>x.date===did); if (a){ a.receipt = litres; store.set('autoFills', list); } }
+function commitEntry(entry){                                                         // ONE place that writes a fill-up: replaces the same id, so completing or editing never duplicates
+  store.set('fuelLog', FuelLedger.upsert(ledger(), entry));
+  if (entry.detectedId){ mirrorReceipt(entry.detectedId, entry.litres); const fp = store.get('fillPending', null); if (fp && fp.date === entry.detectedId) store.set('fillPending', null); }
+  recalcFuel();
+}
+function saveDetected(d, over){                                                      // Drive card quick path: litres only; price and total can be added any time under Fuel
+  const existing = FuelLedger.forDetection(ledger(), d.date);
+  const f = existing ? {...entryFields(existing), ...over} : {t:d.date, litres:null, full:FuelLedger.isFullGauge(d), odoKm:null, ...over};
+  const r = FuelLedger.build(f, {id:existing && existing.id, created:existing && existing.created, source:'detected', detectedId:d.date, tKnown:true, obd:(existing && existing.obd) || d.obd || obdAt(Date.parse(d.date)), now:Date.now()});
+  if (!r.ok) return 'Not saved: '+r.errors.join(', ');
+  commitEntry(r.entry); return 'Receipt saved: '+r.entry.litres.toFixed(2)+' L';
+}
+
+// ---- the form: one for adding, completing a detected fill-up, and editing ----
+const FFK = ['t','l','p','d','fx','tot','odo','full','st','nt'];
+let ffMode = null, fuelListAll = false;
+const ffEl = k => $('ff_'+k);
+const toLocalInput = iso => { const d = new Date(iso); if (isNaN(d)) return ''; const p = n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+const odoDisp = km => km == null ? '' : dNum(km).toFixed(1);
+function ffDefaults(kind, id, did){
+  const v = {t:toLocalInput(new Date().toISOString()), l:'', p:'', d:'', fx:'', tot:'', odo:odoDisp(odoKm), full:'1', st:'', nt:''};
+  if (kind === 'det'){ const d = store.get('autoFills', []).find(x=>x.date===did); if (d){ v.t = toLocalInput(d.date); v.full = FuelLedger.isFullGauge(d) ? '1' : '0'; if (Date.now() - Date.parse(d.date) > 900000) v.odo = ''; } }
+  if (kind === 'edit'){ const e = ledger().find(x=>x.id===id); if (e) Object.assign(v, {t:toLocalInput(e.t), l:e.litres.toFixed(2), p:e.price!=null ? e.price.toFixed(3) : '', d:e.discPpl!=null ? String(e.discPpl) : '', fx:e.discFixed!=null ? e.discFixed.toFixed(2) : '', tot:e.total!=null ? e.total.toFixed(2) : '', odo:odoDisp(e.odoKm), full:e.full ? '1' : '0', st:e.station||'', nt:e.notes||''}); }
+  return v;
+}
+function ffOpen(kind, id, did){
+  if (ffMode && !$('fuelForm').hidden) ffStash();                                    // switching: keep what was typed in the one being left
+  const key = kind === 'new' ? 'new' : kind === 'edit' ? 'edit:'+id : 'det:'+did, dr = store.get('fuelDrafts', {})[key];
+  const vals = dr ? dr.vals : ffDefaults(kind, id, did);
+  ffMode = {kind, id, did, key, totOverride: dr ? !!dr.totOverride : (kind === 'edit' && ledger().find(x=>x.id===id)?.total != null)};
+  FFK.forEach(k => { ffEl(k).value = vals[k] == null ? '' : vals[k]; });
+  $('ff_odo_l').firstChild.textContent = 'Odometer ('+dLab()+')';
+  const det = kind === 'det' ? store.get('autoFills', []).find(x=>x.date===did) : null;
+  ffEl('l').placeholder = det ? 'about '+Math.round(det.estL)+' L by the gauge' : 'e.g. 45.20';
+  const last = FuelLedger.stats(ledger(), [], cal).lastAdvertised; ffEl('p').placeholder = last ? 'last was '+last.toFixed(3) : 'e.g. 1.459';
+  $('ff_del').hidden = kind === 'new'; $('ff_del').textContent = kind === 'det' ? 'Not a fill-up' : 'Delete';
+  $('ff_msg').hidden = true; $('fuelForm').hidden = false; $('fuelDraftNote').hidden = true;
+  ffLive(false); ffMovingTick();
+  if (kind !== 'edit') { try{ ffEl('l').focus(); }catch(_){} }
+  setTimeout(()=>{ try{ $('fuelForm').scrollIntoView({block:'start'}); }catch(_){} }, 200);
+}
+function ffParse(k, dp){ const v = ffEl(k).value.trim(); if (v === '') return {v:null}; const n = FuelLedger.parseDecimal(v, dp); return Number.isNaN(n) ? {bad:true} : {v:n}; }
+function ffStash(){                                                                  // drafts survive closing the form, switching tabs and reloads
+  if (!ffMode) return; const vals = {}; FFK.forEach(k => vals[k] = ffEl(k).value);
+  const all = store.get('fuelDrafts', {}); all[ffMode.key] = {vals, totOverride:ffMode.totOverride, kind:ffMode.kind, id:ffMode.id, did:ffMode.did, at:Date.now()}; store.set('fuelDrafts', all);
+}
+function ffDropDraft(){ if (!ffMode) return; const all = store.get('fuelDrafts', {}); delete all[ffMode.key]; store.set('fuelDrafts', all); }
+function ffLive(stash){                                                              // dependent values update as you type; nothing is asked twice
+  if (!ffMode) return;
+  const L = ffParse('l', 2), P = ffParse('p', 3), D = ffParse('d', 2), X = ffParse('fx', 2), T = ffParse('tot', 2);
+  const dv = FuelLedger.derive({litres:L.v, price:P.v, discPpl:D.v, discFixed:X.v, total:ffMode.totOverride && !T.bad ? T.v : null});
+  if (!ffMode.totOverride) ffEl('tot').value = dv.calcTotal != null ? dv.calcTotal.toFixed(2) : '';
+  const bits = [];
+  if (dv.litres != null && dv.paid != null){
+    bits.push('Paid <b>£'+dv.paid.toFixed(2)+'</b>'+(dv.overridden ? ' (receipt'+(dv.roundingDiff ? ', '+(dv.roundingDiff > 0 ? '+' : '−')+'£'+Math.abs(dv.roundingDiff).toFixed(2)+' vs worked out' : '')+')' : ''));
+    bits.push('effective <b>£'+dv.effective.toFixed(3)+'/L</b>');
+    if (dv.advertised != null) bits.push('pump price £'+dv.advertised.toFixed(3)+'/L');
+    if (dv.discount > 0) bits.push('discount <b>£'+dv.discount.toFixed(2)+'</b>');
+  } else if (dv.litres != null) bits.push('Add the pump price or the total paid to work out the cost.');
+  $('ff_sum').innerHTML = bits.join(' · ') + (dv.warn.length ? '<br><span style="color:var(--warn)">'+fEsc(dv.warn[0])+'</span>' : '');
+  if (stash !== false) ffStash();
+}
+function ffBuild(){                                                                  // -> {ok, entry|errors}
+  const bad = []; const get = (k, dp, label) => { const r = ffParse(k, dp); if (r.bad) bad.push(label); return r.v; };
+  const litres = get('l', 2, 'Litres'), price = get('p', 3, 'Pump price'), dP = get('d', 2, 'Discount'), dF = get('fx', 2, 'Fixed discount'), tot = ffMode.totOverride ? get('tot', 2, 'Total paid') : null;
+  let odo = get('odo', 1, 'Odometer'); if (odo != null) odo = Units.toKm(odo);
+  const t = ffEl('t').value ? new Date(ffEl('t').value).toISOString() : null;
+  if (bad.length) return {ok:false, errors:bad.map(b => b+' is not a number')};
+  const existing = ffMode.kind === 'edit' ? ledger().find(x=>x.id===ffMode.id) : (ffMode.kind === 'det' ? FuelLedger.forDetection(ledger(), ffMode.did) : null);
+  const det = ffMode.kind === 'det' ? store.get('autoFills', []).find(x=>x.date===ffMode.did) : null;
+  const moved = existing ? Math.abs(Date.parse(t) - Date.parse(existing.t)) > 300000 : (det ? Math.abs(Date.parse(t) - Date.parse(det.date)) > 300000 : false);
+  const obd = existing && existing.obd && !moved ? existing.obd : (det && det.obd && !moved ? det.obd : obdAt(Date.parse(t)));
+  const r = FuelLedger.build({t, litres, price, discPpl:dP, discFixed:dF, total:tot, full:ffEl('full').value === '1', odoKm:odo, station:ffEl('st').value, notes:ffEl('nt').value},
+    {id:existing && existing.id, created:existing && existing.created, source:existing ? existing.source : (ffMode.kind === 'det' ? 'detected' : 'manual'), detectedId:existing ? existing.detectedId : (ffMode.kind === 'det' ? ffMode.did : null),
+     tKnown:existing ? (moved ? true : existing.tKnown) : true, obd, now:Date.now()});
+  if (r.ok && existing && existing.legacy) r.entry.legacy = existing.legacy;
+  return r;
+}
+function ffSave(){
+  if ($('ff_save').disabled) return;
+  const r = ffBuild(); if (!r.ok){ $('ff_msg').textContent = 'Check: '+r.errors.join(', '); $('ff_msg').hidden = false; return; }
+  ffDropDraft(); commitEntry(r.entry); $('fuelForm').hidden = true; const m = ffMode; ffMode = null;
+  setStatusHint((m.kind === 'edit' ? 'Fill-up changed: ' : 'Fill-up saved: ')+r.entry.litres.toFixed(2)+' L');
+  renderDraftNote();
+}
+function ffClose(){ ffStash(); $('fuelForm').hidden = true; ffMode && (ffMode = null); renderDraftNote(); }
+function ffDiscard(){ ffDropDraft(); const m = ffMode; $('fuelForm').hidden = true; ffMode = null; renderDraftNote(); if (m && m.kind === 'edit'){} }
+function ffDelete(){
+  if (!ffMode) return; const m = ffMode;
+  if (m.kind === 'det'){
+    if (!confirm('Remove this detected fill-up from the list? Use this only if the app detected a fill-up that did not happen.')) return;
+    const list = store.get('autoFills', []), a = list.find(x=>x.date===m.did); if (a){ a.dismissed = true; store.set('autoFills', list); }
+    const fp = store.get('fillPending', null); if (fp && fp.date === m.did) store.set('fillPending', null);
+  } else {
+    const e = ledger().find(x=>x.id===m.id); if (!e) return;
+    if (!confirm('Delete this fill-up ('+e.litres.toFixed(2)+' L, '+new Date(e.t).toLocaleDateString('en-GB')+')? Economy and calibration will be worked out again without it.')) return;
+    store.set('fuelLog', FuelLedger.remove(ledger(), e.id)); if (e.detectedId) mirrorReceipt(e.detectedId, null);
+  }
+  ffDropDraft(); $('fuelForm').hidden = true; ffMode = null; recalcFuel(); renderDraftNote(); setStatusHint('Fill-up removed');
+}
+function renderDraftNote(){
+  const all = Object.values(store.get('fuelDrafts', {})), n = $('fuelDraftNote');
+  if (!all.length || !$('fuelForm').hidden){ n.hidden = true; return; }
+  n.hidden = false; n.innerHTML = 'Unfinished fill-up kept. <button id="ffResume" style="padding:6px 12px;min-width:0">Continue</button>';
+  $('ffResume').onclick = ()=>{ const d = all.sort((a,b)=>b.at-a.at)[0]; ffOpen(d.kind, d.id, d.did); };
+}
+function ffMovingTick(){                                                             // not while driving: banner + Save off; typed values stay
+  const moving = running && !demo && movingSince != null && performance.now() - movingSince > 3000;
+  $('fuelMoving').hidden = !(moving && (!$('fuelForm').hidden || Object.keys(store.get('fuelDrafts', {})).length));
+  $('ff_save').disabled = moving; $('btnFill').disabled = moving;
+}
+FFK.forEach(k => { const el = ffEl(k); el.addEventListener('input', ()=>{ if (k === 'tot'){ ffMode.totOverride = el.value.trim() !== ''; } $('ff_msg').hidden = true; ffLive(); }); el.addEventListener('change', ()=>ffLive());
+  el.addEventListener('focus', ()=>{ setTimeout(()=>{ try{ el.scrollIntoView({block:'center'}); }catch(_){} }, 300); }); });
+$('ff_save').onclick = ffSave; $('ff_close').onclick = ffClose; $('ff_discard').onclick = ffDiscard; $('ff_del').onclick = ffDelete;
+$('fuelForm').addEventListener('keydown', ev=>{ if (ev.key === 'Enter' && ev.target.tagName === 'INPUT'){ ev.preventDefault(); const i = FFK.indexOf(ev.target.id.slice(3)); if (ev.target.id === 'ff_tot' || ev.target.id === 'ff_nt') ffSave(); else { const nx = ['l','p','d','tot'][['l','p','d'].indexOf(ev.target.id.slice(3)) + 1]; if (nx) ffEl(nx).focus(); } } });
+$('fuelList').addEventListener('click', ev=>{
+  const b = ev.target.closest('button'); if (!b) return; const row = b.closest('.flrow');
+  if (b.classList.contains('flmore')){ fuelListAll = !fuelListAll; renderFuelList(); }
+  else if (b.classList.contains('fledit') && row) ffOpen('edit', row.dataset.id);
+  else if (b.classList.contains('fladd') && row) ffOpen('det', null, row.dataset.did);
+});
+
+// ---- the list: confirmed receipts and unconfirmed detections side by side, never confused ----
+function renderFuelList(){
+  const box = $('fuelList'); if (!box) return;
+  const es = ledger().filter(e=>e.litres != null), pend = FuelLedger.pendingDetections(store.get('autoFills', []), ledger());      // the start anchor has no litres: not a fill-up
+  const rows = [...es.map(e=>({t:Date.parse(e.t), e})), ...pend.map(d=>({t:Date.parse(d.date), d}))].sort((a,b)=>b.t-a.t);
+  if (!rows.length){ box.innerHTML = ''; renderDraftNote(); return; }
+  const shown = fuelListAll ? rows : rows.slice(0, 6), fmt = (iso, withTime) => { const d = new Date(iso); return d.toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'}) + (withTime ? ' '+d.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}) : ''); };
+  box.innerHTML = '<div class="note">Fill-ups (<span class="ok">✓ receipt</span> = litres you entered, <span class="est">≈ gauge</span> = the app\'s estimate, not used for calibration):</div>' + shown.map(r=>{
+    if (r.d) return `<div class="flrow" data-did="${fEsc(r.d.date)}"><span class="fltxt"><b>${fmt(r.d.date, true)}</b> · <span class="est">≈ ${Math.round(r.d.estL)} L</span> by the gauge (${r.d.before}% → ${r.d.after}%) · <b>no receipt yet</b></span><button class="fladd pri">Add receipt</button></div>`;
+    const e = r.e, m = FuelLedger.money(e);
+    return `<div class="flrow" data-id="${fEsc(e.id)}"><span class="fltxt"><b>${fmt(e.t, e.tKnown !== false)}</b> · <span class="ok">✓ ${e.litres.toFixed(2)} L</span>${e.full ? '' : ' (part fill)'}${m.paid != null ? ' · £'+m.paid.toFixed(2)+' (£'+m.effective.toFixed(3)+'/L'+(m.discount > 0 ? ', saved £'+m.discount.toFixed(2) : '')+')' : ' · <i>price not recorded</i>'}${e.station ? ' · '+fEsc(e.station) : ''}</span><button class="fledit">Edit</button></div>`;
+  }).join('') + (rows.length > 6 ? `<div class="row"><button class="flmore" style="margin-top:6px">${fuelListAll ? 'Show fewer' : 'Show all '+rows.length}</button></div>` : '');
+  renderDraftNote();
+}
+
+// ---- statistics: the headline first, the detail one tap away ----
+function renderFuelStats(){
+  const box = $('fuelStatsBody'); if (!box) return;
+  const es = ledger(); if (!es.some(e=>e.litres != null)){ box.innerHTML = 'Add a fill-up to see spend, price history and real economy.'; return; }
+  const s = FuelLedger.stats(es, store.get('autoFills', []), store.get('calBase', cal)), c = s.calibration, perDist = gbpPerMile => UM() ? (gbpPerMile/KM_PER_MILE*100).toFixed(1)+'p/km' : (gbpPerMile*100).toFixed(1)+'p/mi';
+  const lvl = {none:'none yet', low:'low', medium:'medium', high:'high'}[c.level];
+  let h = `<div>Fuel bought: <b>${s.litres.toFixed(2)} L</b> in ${s.count} fill-up${s.count === 1 ? '' : 's'}</div>`
+    + (s.paid != null ? `<div>Spent: <b>£${s.paid.toFixed(2)}</b>${s.unpricedCount ? ` (${s.unpricedCount} fill-up${s.unpricedCount === 1 ? '' : 's'} without a price)` : ''} · discounts <b>£${s.discount.toFixed(2)}</b> · average <b>£${s.avgEffective.toFixed(3)}/L</b> effective</div>` : '<div>No prices recorded yet: add the pump price or total to a fill-up.</div>');
+  if (s.lastAdvertised != null && Math.abs(s.lastAdvertised - price) > 0.0005) h += `<div>Estimates (range cost, journeys from now) use your Diesel price £${price.toFixed(3)}/L; the last pump price was £${s.lastAdvertised.toFixed(3)}/L <button id="useLastPrice" style="padding:5px 10px;min-width:0">Use it</button></div>`;
+  h += '<details><summary>Real economy</summary>' + (s.fullToFull
+    ? `<div>Full tank to full tank: <b>${ecoTxt(s.fullToFull.mpg)}</b> over ${distTxt(s.fullToFull.miles*KM_PER_MILE)} (${s.fullToFull.n} tank${s.fullToFull.n === 1 ? '' : 's'}, distance from ${s.fullToFull.kmSrc === 'odometer' ? 'the odometer' : 'the odometer or the OBD adapter'}).</div>` + (s.costPerMile != null ? `<div>Fuel cost: <b>${perDist(s.costPerMile)}</b> from what you paid.</div>` : '<div>Cost per distance needs a price on every fill-up in those tanks.</div>')
+    : '<div>Needs two full tanks with the distance recorded between them (leave the app connected, or add the odometer).</div>') + '</details>';
+  h += `<details><summary>Calibration · confidence ${lvl}</summary><div>Pump ÷ OBD multiplier: <b>×${cal.toFixed(3)}</b> (before receipts ×${c.base.toFixed(3)})${c.n ? ` from ${c.n} full-tank period${c.n === 1 ? '' : 's'} over ${distTxt(c.miles*KM_PER_MILE)}${c.spread != null ? ', spread ±'+(c.spread*100).toFixed(1)+'%' : ''}.` : '. Not changed: no complete full-to-full period with receipts yet.'}</div>`
+    + (c.n ? `<div>OBD against the pump: raw ${(c.rawError*100).toFixed(1)}% off, calibrated ${(c.calibratedError*100).toFixed(1)}% off.</div>` : '')
+    + s.periods.map(p=>{ const d = t => new Date(t).toLocaleDateString('en-GB', {day:'numeric', month:'short'});
+        return `<div class="ev">${d(p.fromT)} → ${d(p.toT)}: ` + (p.calOk ? `${distTxt(p.miles*KM_PER_MILE)}, receipts ${p.fuelL.toFixed(2)} L, OBD ${p.obdL.toFixed(2)} L raw → ×${p.ratio.toFixed(3)}` : `not used (${fEsc(p.why || 'incomplete')})${p.mpgOk ? ', economy ' + ecoTxt(p.mpg) : ''}`) + '</div>'; }).join('')
+    + '<div class="ev">Gauge estimates are never used as measurements. Raw OBD readings are kept separate from the calibrated figures.</div></details>';
+  if (s.monthly.length) h += '<details><summary>Spend by month</summary>' + s.monthly.slice().reverse().map(m=>`<div>${new Date(m.month+'-01T12:00:00Z').toLocaleDateString('en-GB', {month:'long', year:'numeric'})}: <b>£${m.paid.toFixed(2)}</b> · ${m.litres.toFixed(2)} L · ${m.n} fill-up${m.n === 1 ? '' : 's'}</div>`).join('') + '</details>';
+  if (s.priceHistory.length) h += '<details><summary>Pump price history</summary>' + s.priceHistory.slice().reverse().slice(0, 12).map(p=>`<div>${new Date(p.t).toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'})}: ${p.advertised != null ? '£'+p.advertised.toFixed(3)+'/L' : 'price not recorded'}${p.effective != null && p.advertised != null && Math.abs(p.effective - p.advertised) > 0.0005 ? ' → <b>£'+p.effective.toFixed(3)+'/L</b> after discounts' : ''}</div>`).join('') + '</details>';
+  h += '<div class="ev" style="margin-top:6px">Fill-ups are real purchases. Journey costs elsewhere are estimates: OBD litres × the price of the latest fill-up before the journey (or your Diesel price when it was saved).</div>';
+  box.innerHTML = h;
+  const u = $('useLastPrice'); if (u) u.onclick = ()=>{ price = s.lastAdvertised; store.set('price', price); fillInfo(); };
 }
 function setPrice(){
   const p = parseFloat(prompt('Diesel price in £ per litre (e.g. 1.459):', price));
@@ -1093,8 +1310,9 @@ function saveTrip(){
           coldL:st.coldL, feat:tripFeatures(), regenDuring:dpf.active || dpf.tripRegen, stops:tripStops.map(x=>({...x})), rr:RR.curId(), end:tripPausedAt || Date.now(),
           ...(tg.km >= 0.3 ? {gpsKm:+tg.km.toFixed(2), ascent:Math.round(tg.ascent), descent:Math.round(tg.descent), route:simplifyRoute(tg.route, 15, 150).map(p=>[+p[0].toFixed(5), +p[1].toFixed(5), p[2]==null ? null : Math.round(p[2])]),
             spdErr:tg.spdN >= 10 ? +((tg.spdObd/tg.spdGps - 1)*100).toFixed(1) : null, overPct:tg.limS >= 20 ? +(tg.overS/tg.limS*100).toFixed(0) : null} : {}),
+          ...FuelLedger.stampPrice(ledger(), price, Date.now()),          // v6.7.3: the price of the day travels with the journey (never recalculated from today's price)
           wx:tg.wx || null, hacc:st.hacc, hbrk:st.hbrk, per10:m.per10, idlePct:m.idlePct, hiPct:m.hiPct, coastPct:m.coastPct, score:m.score});
-  tripsCache = h.slice(-300); RoadStore.captureOutlines([h.at(-1)]).catch(e=>log('Journey archive: '+e.message)); store.set('trips', tripsCache); store.set('sinceFill', sinceFill); store.set('bands', bands);
+  tripsCache = h.slice(-300); RoadStore.captureOutlines([h.at(-1)]).catch(e=>log('Journey archive: '+e.message)); store.set('trips', tripsCache); saveSince(); store.set('bands', bands);
   renderLearned();
 }
 
@@ -1180,7 +1398,10 @@ function renderLearned(){
     ins.push(`At <b>${bandLab(70,75)}</b> you get ${ecoTxt(m7075)} vs ${ecoTxt(m6065)} at ${bandLab(60,65)}. Cruising at ~${sp(65)} saves about <b>£${(per*price).toFixed(2)} per 100 motorway ${UM() ? 'km' : 'miles'}</b>.`);
   }
   const idleL = real.reduce((a,t)=>a+(t.idleL||0),0);
-  if (idleL > 0.2) ins.push(`Idling has used <b>${idleL.toFixed(1)} L (£${(idleL*price).toFixed(2)})</b>, ${(idleL/(UM() ? totMi*KM_PER_MILE : totMi)*100).toFixed(1)} L per 100 ${UM() ? 'km' : 'miles'}. Switch off for waits over a minute if Start-Stop doesn't.`);
+  if (idleL > 0.2){                                                                  // priced at what each journey's fuel actually cost then, never at today's price; journeys with no known price are left out of the £ figure
+    const led = ledger(), priced = real.map(t=>({t, p:FuelLedger.tripPrice(t, led)})).filter(x=>x.p && x.t.idleL > 0), idleGbp = priced.reduce((a,x)=>a+x.t.idleL*x.p.ppl, 0);
+    ins.push(`Idling has used <b>${idleL.toFixed(1)} L${priced.length ? ' (about £'+idleGbp.toFixed(2)+(priced.length < real.filter(t=>t.idleL>0).length ? ' on journeys with a known price' : '')+')' : ''}</b>, ${(idleL/(UM() ? totMi*KM_PER_MILE : totMi)*100).toFixed(1)} L per 100 ${UM() ? 'km' : 'miles'}. Switch off for waits over a minute if Start-Stop doesn't.`);
+  }
   if (real.length >= 6){
     const sorted = [...real].sort((a,b)=>a.per10-b.per10), half = Math.floor(sorted.length/2);
     const calm = sorted.slice(0,half), sharp = sorted.slice(-half);
@@ -1412,7 +1633,7 @@ async function loop(){
 // =====================================================================
 // HEALTH SCAN + LEARNING MODE
 // =====================================================================
-const APP_VERSION = '6.7.2';
+const APP_VERSION = '6.7.3';
 // confident decoders for standard mode-01 PIDs (anything else is stored as raw hex)
 const DEC = {
   '04':['Engine load','%',b=>b[0]*100/255], '05':['Coolant','°C',b=>tempC(b[0])], '0B':['Intake manifold pressure','kPa',b=>b[0]],
@@ -1792,7 +2013,7 @@ async function connect(){
 async function stop(msg){
   if (!demo && dpf.active && msg==='Stopped' && !confirm('A DPF regen is in progress. Stopping the app is fine, but switching the ENGINE off now interrupts the clean. Stop the app?')) return;
   if (demo && dpf.active) logRegen(false);
-  if (demo && _sfBackup){ sinceFill = _sfBackup; _sfBackup = null; }
+  if (demo && _sfBackup){ sinceFill = _sfBackup; _sfBackup = null; if (_cumBackup){ obdCum = _cumBackup; _cumBackup = null; } }
   if (demo && _bandsBackup){ bands = _bandsBackup; _bandsBackup = null; }
   if (demo && _regBackup){ regens = _regBackup; store.set('regens', regens); _regBackup = null; }
   if (demo && _ibBackup){ idleBase = _ibBackup; _ibBackup = null; }
@@ -1823,8 +2044,8 @@ function demoStep(){
   for (const [k,v] of Object.entries(latest)) show(k,v);
   curLph = 0.6 + sp*0.055 + Math.max(0,latest.throttle-15)*0.15; const dtH = integrate(sp, curLph); styleUpdate(dtH); dpfUpdate(dtH); renderFuel(sp); renderStyle(); renderDpf(); renderVsExpected();
 }
-let _sfBackup=null, _bandsBackup=null, _regBackup=null, _ibBackup=null;
-function startDemo(){ showAsleep(false); ds = 0; fuelReset(); fuelWin = [0,1,2].map(()=>[performance.now(), 62]); fuelMed = 62; tripOpen = false; _regBackup = [...regens]; _ibBackup = {...idleBase}; _sfBackup = {...sinceFill}; _bandsBackup = JSON.parse(JSON.stringify(bands)); trip = {km:0, L:0, idleL:0, t0:null, odo0:null}; lastInt = null; newStyle(); $('fuelMethod').textContent='Fuel source: demo (simulated).'; demo = true; running = true; ui(true); gpsStart(); setStatus('Demo','on'); log('Demo mode, simulated data'); loop(); }
+let _sfBackup=null, _cumBackup=null, _bandsBackup=null, _regBackup=null, _ibBackup=null;
+function startDemo(){ showAsleep(false); ds = 0; fuelReset(); fuelWin = [0,1,2].map(()=>[performance.now(), 62]); fuelMed = 62; tripOpen = false; _regBackup = [...regens]; _ibBackup = {...idleBase}; _sfBackup = {...sinceFill}; _cumBackup = {...obdCum}; _bandsBackup = JSON.parse(JSON.stringify(bands)); trip = {km:0, L:0, idleL:0, t0:null, odo0:null}; lastInt = null; newStyle(); $('fuelMethod').textContent='Fuel source: demo (simulated).'; demo = true; running = true; ui(true); gpsStart(); setStatus('Demo','on'); log('Demo mode, simulated data'); loop(); }
 
 // ---------- CSV ----------
 function csv(){
@@ -1841,12 +2062,12 @@ $('btnStop').onclick = ()=>stop('Stopped');
 $('btnRead').onclick = readCodes;
 $('btnClear').onclick = clearCodes;
 $('btnCsv').onclick = csv;
-$('btnFill').onclick = brim;
+$('btnFill').onclick = ()=>ffOpen('new');
 $('btnScan').onclick = ()=>fullScan(false);
 $('btnReport').onclick = shareReport;
 $('btnPrice').onclick = setPrice;
-fillInfo(); trainModel(); renderLearned(); renderDpf(); renderVsExpected(); renderBattery(); renderScans(); if (scans.length) showScan(scans[scans.length-1]);
-window.addEventListener('pagehide', ()=>{ store.set('sinceFill', sinceFill); store.set('bands', bands); });
+fuelMigrate(); recalcFuel(); trainModel(); renderLearned(); renderDpf(); renderVsExpected(); renderBattery(); renderScans(); if (scans.length) showScan(scans[scans.length-1]);
+window.addEventListener('pagehide', ()=>{ saveSince(); store.set('bands', bands); });
 if ('serviceWorker' in navigator && (location.protocol==='https:' || window.__KOBD_SW)){
   // A new service worker waits (sw.js no longer skips waiting by itself): tell the user, and only swap + reload when they tap, so the installed app never sits on an old version unknowingly.
   const toast = $('updToast'); let reloading = false;
@@ -1890,10 +2111,11 @@ function fuelSample(pct){
   if (Date.now() - fuelSaveAt > 30000){ fuelSaveAt = Date.now(); fuelBase = med; store.set('fuelLast', {pct:med, t:Date.now()}); }
 }
 function fuelRefuelled(a, b){
-  const estL = (b-a)/100*tank, e = {date:new Date().toISOString(), before:Math.round(a), after:Math.round(b), estL:Math.round(estL*10)/10, receipt:null};
+  const estL = (b-a)/100*tank, e = {date:new Date().toISOString(), before:Math.round(a), after:Math.round(b), estL:Math.round(estL*10)/10, receipt:null,
+    obd:{cumKm:+obdCum.km.toFixed(3), cumL:+obdCum.L.toFixed(3), approx:false}};   // v6.7.3: where the OBD counter stood at this fill, so a receipt entered later is matched to the right tank
   const list = store.get('autoFills', []); list.push(e); store.set('autoFills', list.slice(-30));
   store.set('fillPending', e); fuelBase = b; store.set('fuelLast', {pct:b, t:Date.now()});
-  log(`Fill-up detected: about ${estL.toFixed(0)} L added (gauge ${a.toFixed(0)}% → ${b.toFixed(0)}%)`); fillInfo();
+  log(`Fill-up detected: about ${estL.toFixed(0)} L added (gauge ${a.toFixed(0)}% → ${b.toFixed(0)}%)`); recalcFuel();
 }
 
 // ---- range ----
@@ -1979,36 +2201,49 @@ function bigSwap(){
 
 // ---- fill-up prompt: a card in the Drive tab, shown only while stationary, never blocks anything ----
 // The fill-up card yields (hidden, still pending) when showing it would push the tile grid below its minimum height: regen warning > fill card > nothing else
+// v6.7.3: typing a receipt must survive the Android keyboard. Opening it shrinks the viewport (--vh), the Drive tab then overflows, and the old fitFill() hid the card
+// (display:none) under the user's finger: the input lost focus, the keyboard closed, nothing could be typed. While the box has focus the card is now pinned
+// (class filltyping: card shown, tile grid steps aside) and the half-typed value is kept across refreshes, re-shows and focus loss.
+function fillFocused(){ return document.activeElement === $('fillLit'); }
 function fitFill(){
-  const p = $('p_drive'), c = $('fillCard'); p.classList.remove('fillhide');
-  if (c.classList.contains('show') && p.classList.contains('sel') && p.scrollHeight > p.clientHeight + 1) p.classList.add('fillhide');
+  const p = $('p_drive'), c = $('fillCard'), typing = c.classList.contains('show') && fillFocused();
+  p.classList.toggle('filltyping', typing); p.classList.remove('fillhide');
+  if (!typing && c.classList.contains('show') && p.classList.contains('sel') && p.scrollHeight > p.clientHeight + 1) p.classList.add('fillhide');
 }
 addEventListener('resize', ()=>requestAnimationFrame(fitFill));
-function fillCardTick(){ fillCardTick1(); fitFill(); }
+function fillCardTick(){ fillCardTick1(); fitFill(); ffMovingTick(); }
+function litresOk(l){ return l >= 1 && l <= tank + 10; }
+function fillWhen(iso){ const d = new Date(iso); if (isNaN(d)) return ''; return d.toDateString() === new Date().toDateString() ? '' : ' on '+d.toLocaleDateString('en-GB', {day:'numeric', month:'short'}); }
+function fillMsg(t){ const m = $('fillMsg'); m.textContent = t || ''; m.hidden = !t; }
+let movingSince = null;
 function fillCardTick1(){
   const card = $('fillCard'), p = store.get('fillPending', null), now = performance.now(), v = latest.speed || 0;
   if (v >= 2) stillSince = null; else if (stillSince==null) stillSince = now;
-  const forced = window.__forceFill, still = stillSince!=null && now - stillSince > 8000, show = !!forced || (!!p && !demo && running && still);   // never while moving
-  if (show === card.classList.contains('show')) return;
+  if (v >= 5){ if (movingSince==null) movingSince = now; } else movingSince = null;
+  const forced = window.__forceFill, still = stillSince!=null && now - stillSince > 8000, shown = card.classList.contains('show');
+  let show = !!forced || (!!p && !demo && running && still);                         // never while moving
+  // someone is typing a receipt: a refresh, a lost connection or a flicker of speed must not take the card away; only really driving off (5+ km/h for 1 s) does
+  if (!show && shown && (fillFocused() || $('fillLit').value !== '') && !(movingSince!=null && now - movingSince > 1000)) show = true;
+  if (show === shown) return;
   card.classList.toggle('show', show);
-  if (show){ $('fillTxt').textContent = p ? `Fill-up spotted: about ${Math.round(p.estL)} L added (gauge ${p.before}% → ${p.after}%).` : 'Fill-up spotted: about 30 L added (gauge 40% → 92%).'; $('fillLit').value = ''; }
+  if (show){
+    $('fillTxt').textContent = p ? `Fill-up spotted${fillWhen(p.date)}: about ${Math.round(p.estL)} L added (gauge ${p.before}% → ${p.after}%).` : 'Fill-up spotted: about 30 L added (gauge 40% → 92%).';
+    const key = p ? p.date : 'forced';
+    if (card.dataset.for !== key){ card.dataset.for = key; $('fillLit').value = ''; fillMsg(''); }   // a different fill-up starts empty; the SAME one keeps what was typed
+  }
 }
 function fillSave(){
-  const lit = parseFloat($('fillLit').value), p = store.get('fillPending', null);
-  if (!(lit >= 1 && lit <= tank + 10)){ $('fillLit').focus(); return; }
-  if (p){
-    const list = store.get('autoFills', []), e = list.find(x=>x.date===p.date); if (e){ e.receipt = lit; store.set('autoFills', list); }
-    if (p.after >= 92){                                                              // near full: treat like a brim and feed the pump calibration
-      if (!store.get('fillStarted', false)){ sinceFill = {km:0, L:0}; store.set('sinceFill', sinceFill); store.set('fillStarted', true); }
-      else recordFill(lit, true);
-    }
-    store.set('fillPending', null);
-  }
-  $('fillCard').classList.remove('show'); fillInfo(); setStatusHint('Fill saved: '+lit.toFixed(1)+' L');
+  const lit = FuelLedger.parseDecimal($('fillLit').value), p = store.get('fillPending', null);
+  if (!litresOk(lit)){ fillMsg('Type the litres from the receipt, e.g. 42.30'); $('fillLit').focus(); return; }
+  fillMsg(''); const msg = p ? saveDetected(p, {litres: lit}) : 'Fill saved: '+lit.toFixed(2)+' L';
+  $('fillLit').value = ''; $('fillLit').blur(); $('fillCard').classList.remove('show'); fitFill(); fillInfo(); setStatusHint(msg);
 }
 $('fillSave').onclick = fillSave;
-$('fillLit').onkeydown = e=>{ if (e.key==='Enter') fillSave(); };
-$('fillSkip').onclick = ()=>{ store.set('fillPending', null); $('fillCard').classList.remove('show'); };
+$('fillLit').onkeydown = e=>{ if (e.key==='Enter'){ e.preventDefault(); fillSave(); } };
+$('fillLit').onfocus = ()=>fitFill();
+$('fillLit').onblur = ()=>requestAnimationFrame(fitFill);                             // the keyboard closing restores the viewport, then the normal fit applies
+$('fillLit').oninput = ()=>fillMsg('');
+$('fillSkip').onclick = ()=>{ store.set('fillPending', null); $('fillLit').value = ''; fillMsg(''); $('fillLit').blur(); $('fillCard').classList.remove('show'); fitFill(); };   // the fill-up stays listed under Fuel: add the receipt there any time
 $('btnTank').onclick = setTank;
 
 // =====================================================================

@@ -104,7 +104,14 @@ Web Serial (Bluetooth SPP) in Chrome on Android. Offline via `sw.js`. Own git re
 
 ## Fuel & range (v6.0.2)
 - Litres left = PID 2F % x tank (setting `kobd_tank`, 50-70 L, default 58). Rolling median ~90 s, samples skipped while |accel| > 2 m/s^2. Range basis: see the layout section above.
-- Auto fill-up: level +10 points (vs last session, or vs the lowest of the last 10 min) -> `kobd_fillPending`; the Drive card appears only after 8 s stationary. A fill to >= 92 % with a receipt feeds `recordFill()` (pump calibration); smaller top-ups are only logged. Demo never writes fuel data.
+- Auto fill-up: level +10 points (vs last session, or vs the lowest of the last 10 min) -> `kobd_fillPending`; the Drive card appears only after 8 s stationary. A receipt becomes a fuel-ledger record (v6.7.3, see below); a full fill (gauge >= 92 % or marked full) with receipts feeds the pump calibration, part fills are logged only. Demo never writes fuel data.
+
+## v6.7.3 fuel ledger and receipt entry
+- Root cause fixed: the Android keyboard shrinks the viewport, the old `fitFill()` then hid `#fillCard`, the input lost focus and the keyboard closed. While `#fillLit` has focus `#p_drive.filltyping` pins the card (grid hidden); the typed value is kept per detected fill-up (`#fillCard.dataset.for`), and a speed flicker < 5 km/h or a lost connection never removes the card (driving off 5+ km/h for 1 s still does).
+- `road/fuelledger.js` (FuelLedger, pure, Node-tested, in `sw.js` FILES) owns the rules: `derive` (advertised / discount / paid / effective), `build` (validation), `periods` + `calibrate` (full-to-full, part fills, recomputed from `kobd_calBase` every time), `stats`, `priceAt/tripPrice/stampPrice`, `migrate`. index.html only stores and renders it ("FUEL LEDGER" block next to `fillInfo()`).
+- Keys (additive): `kobd_fuelLog` (records), `kobd_fuelLogMig`, `kobd_calBase`, `kobd_obdCum` (running raw OBD km/L, never reset; `kobd_sinceFill` is now derived from the ledger and only mirrored), `kobd_fuelDrafts`. `kobd_fills` and `kobd_autoFills` are legacy and never rewritten except `autoFills[].receipt` (mirror) and `dismissed`. Saved journeys carry `ppl`/`pplSrc`.
+- Tests that seed legacy fuel data must clear `fuelLogMig/fuelLog/obdCum/calBase/fuelDrafts` first (see `seed()` in `tests/test_fuel.py`, `tests/test_fill_entry.py`) or the first load will already have migrated an empty state. The mock adapter cruises by default: set `__mock.cruise = 0` before connecting when the car must be parked.
+- Never put a real purchase (litres, price, total, station) in the repo: tests use synthetic numbers.
 
 ## Workflow (per stage)
 Run `tests/run.sh` (all tests), show screenshots from `tests/out/`, bump `APP_VERSION` (index.html) AND the
@@ -140,3 +147,10 @@ This repo is PUBLIC and the app will be used by other people. Nobody may be able
 - Privacy zones (auto-detected home/work) apply to exports/shared data/reports, never to the original recordings; council reports contain only relevant sections and defects.
 - Commits use the GitHub noreply identity: `git -c user.name="<name>" -c user.email="138256155+5w00sh@users.noreply.github.com" commit ...` (never a personal email). No history rewrite/force-push/repo deletion without the owner's explicit approval.
 - Before ANY commit that will be published, run `python3 tools/privacy_audit.py --tree`; before ANY publication/deployment also `--history <range> --authors`. The owner's private terms are read from `KODIAQ_PRIVATE_TERMS` (a file outside the repo).
+
+## Shared privacy configuration (Claude Code and Codex; set up 2 Dec 2026)
+- The owner's PRIVATE inputs live OUTSIDE every repository, in `~/.config/kodiaq-private/` (directory mode 700, files mode 600): `terms.txt` (one regex or word per line; blank lines and `#` comments ignored; matched case-insensitively; holds names, address and place names, plate/VIN, hostnames, domains, IPs, emails) and, optionally, `points.csv` (columns `lat,lon` of the owner's real journeys, for the anchor-proximity check). Both are read by `tools/privacy_audit.py` through `KODIAQ_PRIVATE_TERMS` and `KODIAQ_PRIVATE_POINTS`.
+- The owner exports both variables in their shell profile. An agent must NOT rely on that: pass them explicitly, e.g. `KODIAQ_PRIVATE_TERMS="$HOME/.config/kodiaq-private/terms.txt" python3 tools/privacy_audit.py --tree` (add `KODIAQ_PRIVATE_POINTS=...` when `points.csv` exists).
+- NEVER open, print, copy, diff, grep into the terminal, summarise, upload or commit those files or any term from them. Check them with `stat -c '%a %n'` only. The audit prints only file:line and the rule broken, never the matched text; report only that, plus the "private terms loaded: N" line.
+- **A zero-term audit is NOT a pass.** If `private terms loaded` is 0 the gate is incomplete: say so and stop. If `proximity` says "skipped", report it as skipped, never as passed. Before any publication run `--tree --history <range-to-publish> --authors` with the terms loaded.
+- The file was lost once (its location had never been written down): do not delete it, and never move it into a repo or a cloud-synced folder. Do not search shell history or session transcripts for it.

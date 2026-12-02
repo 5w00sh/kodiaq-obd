@@ -12,7 +12,8 @@ def seed(page, trips=None, **kv):
     """Pre-load localStorage before the page scripts run (the old page's pagehide handler would overwrite a plain write)."""
     items = dict(kv)
     if trips: items["trips"] = trips
-    page.context.add_init_script(f"for (const [k, v] of Object.entries({json.dumps(items)})) localStorage.setItem('kobd_' + k, JSON.stringify(v));")
+    page.context.add_init_script("for (const k of ['fuelLogMig','fuelLog','obdCum','calBase','fuelDrafts']) localStorage.removeItem('kobd_' + k);   // seeded legacy data is migrated like a real v6.7.2 -> v6.7.3 first load\n"
+                                 f"for (const [k, v] of Object.entries({json.dumps(items)})) localStorage.setItem('kobd_' + k, JSON.stringify(v));")
     page.reload(); page.wait_for_timeout(400)
 def tile(page): return " ".join(page.inner_text("#t_range .val").split())
 
@@ -132,8 +133,8 @@ with app() as page:
     page.evaluate("__mock.cruise = 0"); wait(page, "document.getElementById('fillCard').classList.contains('show')", 20000)
     page.fill("#fillLit", "10.8"); page.click("#fillSave"); page.wait_for_timeout(300)
     check(not page.is_visible("#fillCard") and ls(page, "fillPending") is None, "receipt saved, card gone")
-    cal = ls(page, "cal"); fills = ls(page, "fills")
-    check(abs(cal - 1.1) < 0.01 and len(fills) == 1, f"near-full fill feeds the pump calibration (x{cal:.3f}, {len(fills)} fill in history)")
+    cal = ls(page, "cal"); rec = [e for e in ls(page, "fuelLog") if e.get("litres")]
+    check(abs(cal - 1.1) < 0.01 and len(rec) == 1 and rec[0]["full"] and rec[0]["litres"] == 10.8 and not ls(page, "fills"), f"near-full fill feeds the pump calibration (x{cal:.3f}, {len(rec)} receipt in the ledger, legacy history untouched)")
     check(ls(page, "autoFills")[-1]["receipt"] == 10.8, "receipt stored with the detected fill")
     page.click('nav button[data-p="fuel"]'); page.wait_for_timeout(300)
     check("Last detected fill" in page.inner_text("#fillInfo"), "Fuel tab lists the detected fill")
@@ -145,7 +146,8 @@ with app() as page:
     page.evaluate("FUEL_WIN_MS = 5000; __mock.fuelPct = 70; __mock.cruise = 0")
     connect(page); wait(page, "document.getElementById('fillCard').classList.contains('show')", 30000)
     page.fill("#fillLit", "22.5"); page.click("#fillSave"); page.wait_for_timeout(300)
-    check(ls(page, "cal") == 1.0 and not ls(page, "fills"), "partial fill (70 %): logged but calibration untouched")
+    rec = [e for e in ls(page, "fuelLog") if e.get("litres")]
+    check(ls(page, "cal") == 1.0 and len(rec) == 1 and rec[0]["full"] is False and rec[0]["litres"] == 22.5, "partial fill (70 %): logged as a part fill, calibration untouched")
     check(ls(page, "autoFills")[-1]["receipt"] == 22.5, "receipt stored")
 
 # during a drive: a fast 40-point jump within 10 minutes is still caught; a normal slow burn never triggers

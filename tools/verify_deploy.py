@@ -9,6 +9,11 @@ import sys, os, shutil, subprocess, threading, http.server, hashlib, mimetypes, 
 from playwright.sync_api import sync_playwright
 REPO = pathlib.Path(__file__).resolve().parent.parent; OLD = sys.argv[1]; V2REPO = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else os.path.expanduser("~/kodiaq-obd-v2"))
 T = pathlib.Path(tempfile.mkdtemp()); ok = True
+def build_info(ref=None):
+    """(APP_VERSION, service-worker cache name) of a build: from a git ref, or from this working tree when ref is None."""
+    get = (lambda f: subprocess.run(["git", "-C", str(REPO), "show", f"{ref}:{f}"], capture_output=True, text=True, check=True).stdout) if ref else (lambda f: (REPO / f).read_text(encoding="utf-8"))
+    return re.search(r"APP_VERSION = '([^']+)'", get("index.html")).group(1), re.search(r"const C = '([^']+)'", get("sw.js")).group(1)
+NEW_VER, NEW_CACHE = build_info()
 def check(c, m):
     global ok; print(("PASS " if c else "FAIL ") + m); ok = ok and bool(c)
 def extract(cmd, dst):
@@ -56,7 +61,7 @@ with sync_playwright() as p:
     errs = []; v1 = c.new_page(); v2 = c.new_page(); v1.on("pageerror", lambda e: errs.append("v1 " + str(e))); v2.on("pageerror", lambda e: errs.append("v2 " + str(e)))
     U1, U2 = BASE + "/kodiaq-obd/index.html", BASE + "/kodiaq-obd-v2/index.html"
     v1.goto(U1); wait_sw(v1); old_ver = v1.evaluate("APP_VERSION"); v1.evaluate(SEED1); v1.reload(); v1.wait_for_timeout(800); snap1 = v1.evaluate(SNAP, "kobd_road"); sw1 = v1.evaluate("caches.keys()")
-    check(old_ver and len(snap1["ls"]) >= 12 and snap1["idbVersion"] == 1 and len(snap1["idb"]["trips"]) == 2 and snap1["idb"]["chunks"], f"OLD V1 {old_ver} seeded with production-shaped data: {len(snap1['ls'])} settings keys, road DB v{snap1['idbVersion']} with {len(snap1['idb']['trips'])} trips, caches {sw1}")
+    check(old_ver and len(snap1["ls"]) >= 12 and snap1["idbVersion"] >= 1 and len(snap1["idb"]["trips"]) == 2 and snap1["idb"]["chunks"], f"OLD V1 {old_ver} seeded with production-shaped data: {len(snap1['ls'])} settings keys, road DB v{snap1['idbVersion']} with {len(snap1['idb']['trips'])} trips, caches {sw1}")
     v2.goto(U2); wait_sw(v2); v2_ver = v2.evaluate("APP_VERSION"); v2.evaluate(SEED2); v2.reload(); v2.wait_for_timeout(800); snap2 = v2.evaluate(SNAP, "ki_v2_road"); check(v2_ver and snap2["idb"] and any(k.startswith("ki_v2_") for k in snap2["ls"]), f"V2 {v2_ver} seeded on the same origin: caches {snap2['caches']}")
     # the two apps share an origin: their localStorage keys must partition cleanly by prefix
     v1k = {k for k in snap1["ls"] if k.startswith("kobd_")}; v2k = {k for k in snap2["ls"] if k.startswith("ki_v2_")}; stray = [k for k in snap2["ls"] if not k.startswith(("kobd_", "ki_v2_"))]
@@ -66,12 +71,12 @@ with sync_playwright() as p:
     snap1b = v1.evaluate(SNAP, "kobd_road")
     changed = {k: (snap1["ls"][k][:40], snap1b["ls"].get(k, None) and snap1b["ls"][k][:40]) for k in snap1["ls"] if snap1b["ls"].get(k) != snap1["ls"][k]}
     check(not changed, f"EVERY existing V1 setting, calibration, trip, fill, learning and scan key is byte-identical after the update ({len(snap1['ls'])} keys)" + ("" if not changed else f": CHANGED {changed}"))
-    added = sorted(k for k in set(snap1b["ls"]) - set(snap1["ls"]) if k.startswith("kobd_")); check(set(added) <= {"kobd_outlineSeeded", "kobd_units"}, f"the only V1 keys the update adds: {added}")
+    added = sorted(k for k in set(snap1b["ls"]) - set(snap1["ls"]) if k.startswith("kobd_")); check(set(added) <= {"kobd_outlineSeeded", "kobd_units", "kobd_calBase", "kobd_fillStarted", "kobd_fuelLog", "kobd_fuelLogMig", "kobd_obdCum"}, f"the only V1 keys the update adds (v6.7.3 fuel ledger: calBase, fuelLog, fuelLogMig, obdCum, fillStarted): {added}")   # strict allow-list: any other new key fails
     check(snap1b["idbVersion"] == 3 and {"trips", "chunks", "noise", "archive", "archivedChunks", "archivedNoise", "sources", "profiles", "segments", "outlines", "reports", "register", "media"} <= set(snap1b["stores"]), f"road database upgraded v{snap1['idbVersion']} -> v{snap1b['idbVersion']}, additive stores present")
     check(all(json.dumps(snap1["idb"][n], sort_keys=True) == json.dumps(snap1b["idb"][n], sort_keys=True) for n in ("trips", "chunks", "noise")), "legacy road stores (trips, chunks, noise) are record-for-record identical after the migration")
     check(snap1b["cookie"] == snap1["cookie"] or "kobd_roadMap=1" in snap1b["cookie"], f"cookie kept: {snap1b['cookie']}")
     v1c = [k for k in snap1b["caches"] if k.startswith("kodiaq-obd-v")]; v2c = [k for k in snap1b["caches"] if k.startswith("kodiaq-intelligence-v2-shell-")]
-    check(sw1 == ["kodiaq-obd-v21"] and len(v1c) == 1 and v1c[0] != "kodiaq-obd-v21", f"V1 service-worker cache replaced: kodiaq-obd-v21 -> {v1c}")
+    check(len(sw1) == 1 and len(v1c) == 1 and v1c[0] != sw1[0] and v1c == [NEW_CACHE], f"V1 service-worker cache replaced: {sw1[0] if sw1 else None} -> {v1c} (new build declares {NEW_CACHE})")
     check(v2c == [k for k in snap2["caches"] if k.startswith("kodiaq-intelligence-v2-shell-")] and v2c, f"V2's cache survived V1's update (the old V1 worker would have deleted it): {v2c}")
     st = v1.evaluate("({trips: store.get('trips', []).length, cal: store.get('cal'), price: store.get('price'), tank: store.get('tank'), fills: store.get('fills', []).length, roadOn: RR.on, rrTrips: null})"); st["rrTrips"] = v1.evaluate("RR.trips().then(t => t.length)")
     check(st == {"trips": 3, "cal": 1.043, "price": 1.459, "tank": 58, "fills": 1, "roadOn": True, "rrTrips": 2}, f"the app reads the migrated data: {st}")
@@ -99,15 +104,15 @@ with sync_playwright() as p:
     if RB:
         extract(["git", "-C", str(REPO), "archive", RB], T / "rb1"); LIVE["v1"] = T / "rb1"; snapN = v1.evaluate(SNAP, "kobd_road"); snap2n = v2.evaluate(SNAP, "ki_v2_road")
         toast = update_flow(v1, U1); rb_ver = v1.evaluate("APP_VERSION"); snapR = v1.evaluate(SNAP, "kobd_road")
-        check("rollback" in rb_ver, f"V1 rolled back to {rb_ver} by refresh (update prompt: {toast})")
+        RB_VER, RB_CACHE = build_info(RB); check(rb_ver == RB_VER and rb_ver != NEW_VER, f"V1 rolled back to {rb_ver} (the ref declares {RB_VER}) by refresh (update prompt: {toast})")
         check(snapR["idbVersion"] == 3, f"the road database stays at v{snapR['idbVersion']} (a rollback build must not need a downgrade)")
         check({k: snapN["ls"][k] for k in snapN["ls"] if k.startswith("kobd_") and k != "kobd_tab"} == {k: snapR["ls"][k] for k in snapR["ls"] if k.startswith("kobd_") and k != "kobd_tab"}, "all V1 settings, calibration, trips, fills and scans are unchanged after the rollback")
         check(json.dumps(snapN["idb"], sort_keys=True) == json.dumps(snapR["idb"], sort_keys=True), "road recordings (trips, chunks, noise) are record-for-record identical after the rollback")
         r_st = v1.evaluate("({trips: store.get('trips', []).length, cal: store.get('cal'), roadOn: RR.on})"); r_st["rr"] = v1.evaluate("RR.trips().then(t => t.length)"); check(r_st == {"trips": 3, "cal": 1.043, "roadOn": True, "rr": 2}, f"the rolled-back app reads everything: {r_st}")
         v1.click('nav button[data-p="style"]'); v1.wait_for_timeout(400); check("46.1 mpg" in v1.inner_text("#p_style"), "Style tab shows the saved trips")
-        v1c2 = [k for k in snapR["caches"] if k.startswith("kodiaq-obd-v")]; check(v1c2 == ["kodiaq-obd-v29"] and [k for k in snapR["caches"] if "v2-shell" in k] == [k for k in snap2n["caches"] if "v2-shell" in k], f"rollback cache {v1c2}; V2's cache untouched")
+        v1c2 = [k for k in snapR["caches"] if k.startswith("kodiaq-obd-v")]; check(v1c2 == [RB_CACHE] and [k for k in snapR["caches"] if "v2-shell" in k] == [k for k in snap2n["caches"] if "v2-shell" in k], f"rollback cache {v1c2}; V2's cache untouched")
         v2.reload(); v2.wait_for_timeout(800); snap2r = v2.evaluate(SNAP, "ki_v2_road"); check(json.dumps(snap2r["idb"], sort_keys=True) == json.dumps(snap2n["idb"], sort_keys=True) and {k: v for k, v in snap2r["ls"].items() if k.startswith("ki_v2_")} == {k: v for k, v in snap2n["ls"].items() if k.startswith("ki_v2_")}, "V2's storage untouched by the rollback")
         v1.evaluate("RR.put(1999, Date.now(), [{t: Date.now(), lat: 53.95, lon: -1.91, acc: 5, speed: 40, n: 50, vRms: .5}])"); v1.wait_for_timeout(300); check(v1.evaluate("RR.trips().then(t => t.some(x => x.id === 1999))"), "the rolled-back recorder can still write to the upgraded database")
-        c.set_offline(True); v1.reload(); v1.wait_for_timeout(1500); check("rollback" in v1.evaluate("APP_VERSION"), "rollback build opens offline"); c.set_offline(False)
+        c.set_offline(True); v1.reload(); v1.wait_for_timeout(1500); check(v1.evaluate("APP_VERSION") == RB_VER, f"rollback build {RB_VER} opens offline"); c.set_offline(False)
     check(not errs, f"no page errors: {errs}"); b.close()
 srv.shutdown(); shutil.rmtree(T, ignore_errors=True); print("RESULT", "ALL OK" if ok else "FAILURES"); sys.exit(0 if ok else 1)

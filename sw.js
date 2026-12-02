@@ -1,12 +1,12 @@
 // Offline cache: network-first, falls back to cache (so it opens with no signal in the car).
 // OWNERSHIP: this worker may only create and delete caches named exactly kodiaq-obd-v<digits> (see OWN). The sibling app
 // (Kodiaq Intelligence V2) uses kodiaq-intelligence-v2-shell-*; neither pattern can match the other, and tests/test_sw_isolation.cjs proves it.
-const C = 'kodiaq-obd-v30';
+const C = 'kodiaq-obd-v31';
 const OWN = /^kodiaq-obd-v\d+$/;
 const FILES = ['./', './index.html', './manifest.json', './icon.svg', './vendor/leaflet.js', './vendor/leaflet.css',   // vendored Leaflet: the map works offline (tiles are never cached)
   './road/analytics.js', './road/csv.js', './road/sensors.js', './road/storage.js', './road/worker.js',
   './road/dashboard.css', './road/dashboard.js', './road/authority.js', './road/evidence.js', './road/report-ui.js', './road/authorities.json.gz', './road/BOUNDARIES.txt',
-  './road/fuel.js', './road/routing.js', './road/units.js', './road/rankings.js', './road/events.js', './road/names.js', './road/privacy.js'];           // Kodiaq Intelligence modules (plain JS, no build)
+  './road/fuel.js', './road/fuelledger.js', './road/routing.js', './road/units.js', './road/rankings.js', './road/events.js', './road/names.js', './road/privacy.js'];           // Kodiaq Intelligence modules (plain JS, no build)
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).catch(()=>{})); });   // 'reload': never precache a copy the browser's HTTP cache still thinks is fresh (Pages sends max-age=600), or a new worker could store OLD scripts   // no skipWaiting here: the page offers the update and sends SKIP_WAITING when the user taps
 self.addEventListener('message', e => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => OWN.test(k) && k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

@@ -3,8 +3,8 @@ import http.server, threading, functools, pathlib, sys, contextlib, json
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUT = ROOT / "tests" / "out"
-OUT.mkdir(exist_ok=True)
+OUT = pathlib.Path(__import__("os").environ.get("KOBD_OUT") or ROOT / "tests" / "out")      # run.sh / run-metric.sh point this at a fresh directory per run, so a result can never be a leftover from an earlier run
+OUT.mkdir(parents=True, exist_ok=True)
 
 @contextlib.contextmanager
 def app(viewport=(412, 915), mock=True, splash=False, theme=None, gps=None, net=None, motion=None, **ctx):

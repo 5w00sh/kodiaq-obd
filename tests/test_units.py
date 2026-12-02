@@ -87,6 +87,12 @@ with app(mock=False) as page:
     page.evaluate("trip.t0 = Date.now() - 600000; trip.km = 8.0; trip.L = 0.52; saveTrip()")
     t = page.evaluate("store.get('trips', []).slice(-1)[0]")
     check(abs(t["km"] - 8.0) < 1e-6 and abs(t["lPer100"] - 6.5) < 1e-3 and abs(t["miles"] - 8.0 / 1.609344) < 1e-9 and t["mpg"] > 0, f"new trip stores canonical km {t['km']} + L/100 km {t['lPer100']} alongside legacy miles/mpg")
-    page.evaluate("sinceFill = {km: 400, L: 30}; recordFill(36, true)")
-    f = page.evaluate("store.get('fills', []).slice(-1)[0]"); check(abs(f["km"] - 400) < 1e-3 and abs(f["lPer100"] - 9.0) < 1e-3 and f["miles"] > 0, f"new fill stores km {f['km']} + L/100 km {f['lPer100']} (36 L over 400 km)")
+    f = page.evaluate("""(() => { const A = {id:'a', t:new Date(Date.now()-864e6).toISOString(), litres:40, full:true, obd:{cumKm:0, cumL:0}}, B = {id:'b', t:new Date().toISOString(), litres:36, full:true, obd:{cumKm:400, cumL:30}};
+      return FuelLedger.periods([A, B])[0]; })()""")      # v6.7.3: fills live in the fuel ledger; each full-to-full period carries canonical km + L/100 km (miles/mpg are display conversions)
+    check(abs(f["km"] - 400) < 1e-3 and abs(f["lPer100"] - 9.0) < 1e-3 and f["miles"] > 0, f"new fill period stores km {f['km']} + L/100 km {f['lPer100']} (36 L over 400 km)")
+    # and through the app's own save path: a full fill-up with OBD evidence is stored as a ledger record, and the stored history yields the same canonical figures
+    g = page.evaluate("""(() => { const a = FuelLedger.build({t:new Date(Date.now()-864e6).toISOString(), litres:40, full:true}, {obd:{cumKm:0, cumL:0}, now:Date.now()}).entry, b = FuelLedger.build({t:new Date().toISOString(), litres:36, full:true}, {obd:{cumKm:400, cumL:30}, now:Date.now()}).entry;
+      store.set('fuelLog', []); commitEntry(a); commitEntry(b); const log = store.get('fuelLog', []); return {n: log.length, last: log.at(-1), p: FuelLedger.periods(FuelLedger.sorted(log))[0]}; })()""")
+    check(g["n"] == 2 and g["last"]["litres"] == 36 and g["last"]["confirmed"] and abs(g["p"]["km"] - 400) < 1e-3 and abs(g["p"]["lPer100"] - 9.0) < 1e-3, f"saved ledger records give km {g['p']['km']:.0f} and L/100 km {g['p']['lPer100']:.1f} for 36 L over 400 km")
+    page.click('nav button[data-p="fuel"]'); page.wait_for_timeout(300); check("36.00 L" in page.inner_text("#fuelList"), "the Fuel tab lists the saved fill-up")
     check(not page.errors, "no JS errors " + str(page.errors))
