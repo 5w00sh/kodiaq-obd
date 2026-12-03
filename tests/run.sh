@@ -45,6 +45,7 @@ python3 test_swipe.py
 python3 test_onehand.py
 python3 test_segments.py
 python3 test_floating_controls.py
+python3 test_ci_workflow.py
 python3 test_panes_visual.py
 python3 test_activity_app.py
 python3 test_readability.py
