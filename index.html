@@ -537,6 +537,11 @@ const KobdSim = SIM ? (function(){
   .note{color:var(--mut);font-size:var(--fs-s);line-height:1.5}
   .warnbox{background:var(--warnBg);border:1px solid var(--warn);color:var(--warnTxt);border-radius:var(--r-s);padding:12px;font-size:var(--fs-s);margin-bottom:var(--gap);display:none}
 
+  /* Very narrow viewports (browser zoom 150-200% or a large Android font): keep every control and label at full size and let the bars scroll sideways instead of overlapping or clipping. */
+  @media (max-width:300px){
+    header{overflow-x:auto;overflow-y:hidden;scrollbar-width:none} header>*{flex:0 0 auto} header #status{white-space:nowrap}
+  }
+  nav{overflow-x:auto;overflow-y:hidden;scrollbar-width:none} nav::-webkit-scrollbar{display:none} nav button{flex:1 0 auto;min-width:max-content;padding:0 10px}
   /* ---- Home (v6.8.0): dashboard and status strip. Same theme variables as the rest of the app; no hard-coded colours. ---- */
   #p_home{--hrow:112px}
   .hs{background:var(--card);border:1px solid var(--line);border-radius:var(--r);margin:0 0 var(--gap);overflow:hidden}
@@ -550,11 +555,16 @@ const KobdSim = SIM ? (function(){
   .tg{font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;border:1px solid var(--line);border-radius:99px;padding:2px 8px;color:var(--mut);white-space:nowrap}
   .tg.sim{color:var(--warn);border-color:var(--warn)}
   .chev{color:var(--mut)}
+  .hs-main,.hs-rb,.sbtn,.ht button{white-space:normal;min-width:0}
+  .hs-main .grow,.hs-rb .grow{min-width:0;text-align:left}
+  .hbar .seg{display:flex;flex-wrap:wrap;max-width:100%}.hbar .seg button{min-width:0;flex:1 1 auto;padding:0 10px}
+  .hbar .sbtn{flex:0 1 auto}
+  @media (max-width:320px){ .hs-d{grid-template-columns:minmax(0,1fr);gap:0;margin-left:8px;margin-right:8px} .hs-d dd{margin-bottom:6px} .hs-ev,.evb{margin-left:8px;margin-right:8px} }
   .hs-panel{border-top:1px solid var(--line);padding:4px 8px 8px}
   .hs-r{border-bottom:1px solid var(--line)}.hs-r:last-of-type{border-bottom:0}
   .hs-rb{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-radius:0;box-shadow:none;padding:10px 6px;min-height:48px;font-size:var(--fs-s);color:var(--txt)}
   .nm{font-size:var(--fs-xs);letter-spacing:.1em;text-transform:uppercase;color:var(--mut);font-weight:700}
-  .hs-d{display:grid;grid-template-columns:84px 1fr;gap:4px 10px;margin:2px 6px 8px 36px;font-size:var(--fs-s);color:var(--txt)}.hs-d dt{font-size:var(--fs-xs);letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:700}.hs-d dd{margin:0}
+  .hs-d{display:grid;grid-template-columns:84px minmax(0,1fr);gap:4px 10px;margin:2px 6px 8px 36px;font-size:var(--fs-s);color:var(--txt)}.hs-d dt{font-size:var(--fs-xs);letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:700}.hs-d dd{margin:0}
   .hs-ev{margin:0 6px 8px 36px;font-size:var(--fs-s);padding:6px 12px;min-height:36px}
   .evb{margin:0 6px 10px 36px;padding:10px;border-radius:var(--r-s);background:var(--bg);border:1px solid var(--line);font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word;color:var(--mut)}
   .hbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 var(--gap)}
@@ -562,21 +572,27 @@ const KobdSim = SIM ? (function(){
   .sbtn{border:1px solid var(--line);background:var(--card2);color:var(--txt);border-radius:12px;padding:0 14px;min-height:40px;font-size:var(--fs-s);font-weight:600;box-shadow:none}
   .sbtn.on{background:var(--acc);color:var(--onacc);border-color:transparent}
   .hadd{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 var(--gap);padding:10px;border:1px dashed var(--line);border-radius:var(--r-s)}
-  .hgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:var(--hrow);gap:var(--gap);grid-auto-flow:dense}
-  @media (min-width:700px){ .hgrid{grid-template-columns:repeat(4,minmax(0,1fr));--hrow:124px} }
+  .hgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto;align-items:stretch;gap:var(--gap);grid-auto-flow:dense}
+  @media (min-width:700px){ .hgrid{grid-template-columns:repeat(4,minmax(0,1fr))} }
+  @media (max-width:359px){ .hgrid{grid-template-columns:minmax(0,1fr)} .ht.sz-s,.ht.sz-m,.ht.sz-l,.ht.sz-w{grid-column:1/-1} }
   @media (min-width:1100px){ .hgrid{grid-template-columns:repeat(6,minmax(0,1fr))} }
   .ht{position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;box-shadow:var(--shadow),var(--glow);cursor:pointer;text-align:left}
-  .ht.sz-s{grid-column:span 1}.ht.sz-m{grid-column:span 2}.ht.sz-l{grid-column:span 2;grid-row:span 2}.ht.sz-w{grid-column:1/-1;grid-row:span 2}
-  .ht-h{display:flex;justify-content:space-between;gap:6px;margin-bottom:6px;font-size:var(--fs-xs);letter-spacing:.13em;text-transform:uppercase;color:var(--mut);font-weight:700}
-  .ht-b{flex:1;min-height:0;overflow:hidden}
-  .ht .big{font-size:38px;font-weight:300;letter-spacing:-.03em;line-height:1.05}.ht .big small{font-size:.42em;color:var(--mut);font-weight:500;margin-left:5px;letter-spacing:0}
-  .ht .mid{font-size:var(--fs-l);font-weight:600;line-height:1.25}.ht .unk{color:var(--mut)}
+  .ht.sz-s{grid-column:span 1}.ht.sz-m{grid-column:span 2}.ht.sz-l{grid-column:span 2}.ht.sz-w{grid-column:1/-1}
+  .ht-h{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 6px;margin-bottom:6px;font-size:var(--fs-xs);letter-spacing:.13em;text-transform:uppercase;color:var(--mut);font-weight:700}
+  .ht-b{flex:1;min-width:0;overflow:visible}
+  .ht,.ht *,.hs,.hs *{overflow-wrap:anywhere}
+  .ht{min-height:96px;overflow:visible}
+  .ht .big{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:6px}
+  .ht .big{font-size:calc(38px*var(--fscale,1));font-weight:300;letter-spacing:-.03em;line-height:1.25}.ht .big small{font-size:.42em;color:var(--mut);font-weight:500;margin-left:5px;letter-spacing:0}
+  .ht .mid{font-size:var(--fs-l);font-weight:600;line-height:1.3}.ht .unk{color:var(--mut)}
   .ht .cap{font-size:var(--fs-s);color:var(--mut);line-height:1.35;margin-top:3px}
   .srow1{display:flex;gap:10px;align-items:flex-start;padding:4px 0;font-size:var(--fs-s)}.grow{flex:1;min-width:0}
-  .li1{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:var(--fs-s)}.li1:last-child{border-bottom:0}
+  .li1 .grow{flex:1 1 9ch}
+  .li1{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:var(--fs-s)}.li1:last-child{border-bottom:0}
   .qrow{display:flex;justify-content:space-between;font-size:var(--fs-s);margin-top:6px}.bar{height:6px;border-radius:9px;background:var(--card2);overflow:hidden}.bar>i{display:block;height:100%;background:var(--acc)}
   .ht-edit{display:none;position:absolute;right:8px;top:8px;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px;z-index:2}
-  .editing .ht-edit{display:flex}.editing .ht{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;outline:1.5px dashed var(--line);outline-offset:-1px}.editing .ht-b{opacity:.5;pointer-events:none}
+  .editing .ht-edit{display:flex}
+  .ht-edit{flex-wrap:wrap;justify-content:flex-end;max-width:100%;position:static;align-self:flex-end;margin:-4px -6px 6px 0}.editing .ht{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;outline:1.5px dashed var(--line);outline-offset:-1px}.editing .ht-b{opacity:.5;pointer-events:none}
   .ht-edit button{width:44px;min-width:44px;height:44px;padding:0;border-radius:9px;background:none;border:0;color:var(--txt);box-shadow:none}
   .ht.drag{z-index:20;cursor:grabbing;border-color:var(--acc);transition:none}
   .hfoot{margin-top:var(--gap);font-size:var(--fs-s);color:var(--mut)}
@@ -3069,7 +3085,7 @@ function openPane(p, boot){
   if (!PANE_NAV[p]) p = 'home';
   if (typeof MapUI !== 'undefined') MapUI.close();
   const nb = PANE_NAV[p];
-  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('sel', x.dataset.p===nb));
+  document.querySelectorAll('nav button').forEach(x=>{ const on = x.dataset.p===nb; x.classList.toggle('sel', on); if (on && x.scrollIntoView) { try{ x.scrollIntoView({inline:'nearest', block:'nearest'}); }catch{} } });
   document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('sel', x.id==='p_'+p));
   if (p==='style') renderLearned();
   if (p==='roads') RoadDashboard.open();

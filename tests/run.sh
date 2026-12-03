@@ -38,6 +38,7 @@ python3 test_conn_sim.py
 python3 test_journey_app.py
 python3 test_journey_units.py
 python3 test_home.py
+python3 test_home_layout.py
 python3 test_readability.py
 python3 test_v604.py
 python3 test_isotp.py
