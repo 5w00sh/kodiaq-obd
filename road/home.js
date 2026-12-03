@@ -10,15 +10,15 @@ const HomeUI = (() => {
 
   // The only place Home writes markup. Every dynamic value is already escaped by esc(); on top of that the parsed markup is filtered to an allow-list
   // (no script, no inline handlers, no URLs), so a future mistake in a tile cannot become script execution.
-  const TAGS = new Set(['DIV', 'SPAN', 'BUTTON', 'ARTICLE', 'DL', 'DT', 'DD', 'PRE', 'SMALL', 'B', 'I', 'BR']);
-  const ATTR = /^(class|id|tabindex|type|role|title|aria-[a-z]+|data-[a-z-]+|style)$/;
+  const TAGS = new Set(['DIV', 'SPAN', 'BUTTON', 'ARTICLE', 'DL', 'DT', 'DD', 'PRE', 'SMALL', 'B', 'I', 'BR', 'INPUT', 'SELECT', 'OPTION']);
+  const ATTR = /^(class|id|tabindex|type|role|title|value|placeholder|selected|disabled|aria-[a-z]+|data-[a-z-]+|style)$/;
   function put(el, html) {
     const doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
     const walk = n => { for (const c of [...n.childNodes]) { if (c.nodeType === 1) { if (!TAGS.has(c.tagName)) { c.remove(); continue; } for (const a of [...c.attributes]) if (!ATTR.test(a.name) || (a.name === 'style' && /url\(|expression|@import/i.test(a.value))) c.removeAttribute(a.name); walk(c); } else if (c.nodeType !== 3) c.remove(); } };
     walk(doc.body); el.replaceChildren(...doc.body.childNodes); el.__h = html;
   }
   function create({root, deps, Dashboard, OpStatus, store}) {
-    const D = deps, activity = [];            // in-memory transitions (System Activity foundation; not persisted in milestone 1)
+    const D = deps, act = D.activity;            // persisted, bounded application activity (road/activity.js)
     let model = null, editing = false, openRec = null, openEv = null, lastCodes = '';
     const TILES = [
       {id: 'journey', title: 'Journey recording', go: 'drive', def: 'm', render: t => {
@@ -45,7 +45,7 @@ const HomeUI = (() => {
         const row = (n, v) => `<div class="qrow"><span>${n}</span><b class="num">${v == null ? 'unknown' : Math.round(v) + '%'}</b></div><div class="bar"><i style="width:${v == null ? 0 : Math.min(100, v)}%"></i></div>`;
         return `<div class="cap">Last journey, share of its duration measured by:</div>${row('Engine (adapter)', q.obd)}${row('Phone GPS', q.gps)}<div class="cap eng">obdS=${q.obdS} gpsS=${q.gpsS} durS=${q.durS}</div>`; }},
       {id: 'roads', title: 'Road intelligence', go: 'roads', def: 'm', render: t => { const r = D.roadInfo(); return `<div class="mid">${esc(r.title)}</div><div class="cap">${esc(r.text)}</div>`; }},
-      {id: 'activity', title: 'System activity', go: 'log', def: 'm', render: t => activity.length ? `<div class="list1">${activity.slice(0, 3).map(a => `<div class="li1"><span class="num cap">${esc(a.time)}</span><span class="grow">${esc(a.msg)}</span></div>`).join('')}</div><div class="cap eng">${esc(activity[0].code)}</div>` : `<div class="mid">Nothing yet</div><div class="cap">Changes in connection, GPS, recording and saving are listed here.</div>`},
+      {id: 'activity', title: 'System activity', go: 'log', def: 'm', render: t => act.list().length ? `<div class="list1">${act.list().slice(0, 3).map(a => `<div class="li1"><span class="num cap">${esc(D.fmt.when(a.t))}</span><span class="grow">${esc(a.msg)}${a.n > 1 ? ` <span class="tg">×${a.n}</span>` : ''}</span></div>`).join('')}</div><div class="cap eng">${esc(act.list()[0].code)}</div>` : `<div class="mid">Nothing yet</div><div class="cap">Changes in connection, GPS, recording and saving are listed here.</div>`},
     ];
     const DEFAULTS = [['journey', 'm'], ['connection', 'l'], ['economy', 'm'], ['fuelledger', 'm'], ['history', 'l'], ['quality', 'm'], ['roads', 'm'], ['activity', 'm']].map(([id, sz]) => ({id, sz}));
     const dash = Dashboard.create({store, key: 'dash', tiles: TILES.map(({id, title, def}) => ({id, title, def, autoAdd: true})), defaults: DEFAULTS});
@@ -57,8 +57,8 @@ const HomeUI = (() => {
       const codes = model.records.map(r => r.code).join('|');
       if (codes !== lastCodes) {
         const prev = lastCodes ? lastCodes.split('|') : null;
-        model.records.forEach((r, i) => { if (!prev || prev[i] !== r.code) { if (prev) activity.unshift({time: D.fmt.time(), code: r.code, sub: r.sub, msg: r.msg}); } });
-        activity.length = Math.min(activity.length, 100); lastCodes = codes;
+        model.records.forEach((r, i) => { if (!prev || prev[i] !== r.code) { if (prev) act.record(r.code, r.sub, r.msg); } });
+        lastCodes = codes;
       }
       return model;
     }
@@ -124,7 +124,25 @@ const HomeUI = (() => {
         if (moved) { dash.setOrder([...grid.children].map(c => c.dataset.id)); } };
       t.addEventListener('pointermove', mv); t.addEventListener('pointerup', up); t.addEventListener('pointercancel', up);
     });
-    return {render, tick, track: refreshModel, put, dash, activity, model: () => model, setEditing: v => { editing = !!v; }, TILES};
+
+    // ---- System activity screen (Car > System activity): the persisted history with filter, search and clear
+    function mountActivity(el) {
+      let sub = 'all', q = '';
+      const draw = () => {
+        const all = act.list(), subs = ['all', ...new Set(all.map(x => x.sub).filter(Boolean))];
+        const f = all.filter(x => (sub === 'all' || x.sub === sub) && (!q || (x.code + ' ' + x.msg).toLowerCase().includes(q.toLowerCase())));
+        put(el, `<div class="row1"><input type="search" id="actQ" placeholder="Search activity" value="${esc(q)}" aria-label="Search activity"><select id="actS" aria-label="Subsystem">${subs.map(x => `<option value="${esc(x)}"${x === sub ? ' selected' : ''}>${x === 'all' ? 'All subsystems' : esc(OpStatus.NAME[x] || x)}</option>`).join('')}</select></div>
+          <div class="list1" id="actList">${f.length ? f.map(x => `<div class="li1"><span class="num cap">${esc(D.fmt.when(x.t))}</span><span class="grow"><b class="mono">${esc(x.code)}</b>${x.n > 1 ? ` <span class="tg">×${x.n}</span>` : ''}<br>${esc(x.msg)}</span></div>`).join('') : '<div class="cap" style="padding:8px 0">' + (all.length ? 'No matching activity.' : 'Nothing recorded yet. Changes in connection, GPS, recording and saving appear here.') + '</div>'}</div>
+          <p class="note">Kept on this device only, included in your complete backup, never uploaded. At most ${act.limits.max} entries and ${act.limits.days} days; repeats are counted. Entries hold codes and standard sentences only: no addresses, device names or locations.</p>
+          <button type="button" id="actClear" class="sbtn"${all.length ? '' : ' disabled'}>Clear activity history</button>`);
+        const qi = el.querySelector('#actQ'); if (document.activeElement === document.body && qi && q) { qi.focus(); qi.setSelectionRange(q.length, q.length); }
+      };
+      el.addEventListener('input', e => { if (e.target.id === 'actQ') { q = e.target.value; draw(); const i = el.querySelector('#actQ'); i.focus(); i.setSelectionRange(q.length, q.length); } });
+      el.addEventListener('change', e => { if (e.target.id === 'actS') { sub = e.target.value; draw(); } });
+      el.addEventListener('click', e => { if (e.target.id === 'actClear' && (D.confirm ? D.confirm('Clear the application activity history on this device? Your journeys, fuel records and settings are not affected.') : true)) { act.clear(); draw(); } });
+      return draw;
+    }
+    return {render, tick, track: refreshModel, put, dash, act, mountActivity, model: () => model, setEditing: v => { editing = !!v; }, TILES};
   }
   return {create, put};
 })();
