@@ -622,11 +622,25 @@ const KobdSim = SIM ? (function(){
   #p_home .hs{border-color:color-mix(in srgb,var(--acc) 28%,var(--line))}
   #p_home .bar>i{background:linear-gradient(90deg,var(--acc),var(--amber))}
   @media (max-width:320px){ .hs-d{grid-template-columns:minmax(0,1fr);gap:0;margin-left:8px;margin-right:8px} .hs-d dd{margin-bottom:6px} .hs-ev,.evb{margin-left:8px;margin-right:8px} }
+  /* One-handed use: Back and Live drive sit in the thumb zone on the chosen side, never under Android's gesture area; 48 px minimum touch targets on the five destinations and System activity. */
+  #backBtn,#p_home #hLive{position:fixed;z-index:30;bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 14px);right:max(16px,env(safe-area-inset-right));min-width:48px;min-height:52px;padding:0 22px;border-radius:26px;border:0;font-size:var(--fs-m);font-weight:700;background:var(--acc);color:var(--onacc);box-shadow:0 8px 24px #0007}
+  body[data-hand=left] #backBtn,body[data-hand=left] #p_home #hLive{right:auto;left:max(16px,env(safe-area-inset-left))}
+  #backBtn[hidden]{display:none}
+  #p_home{padding-bottom:calc(var(--gap) + 84px)}
+  .sw{display:flex;align-items:center;gap:12px;padding:6px 0;cursor:pointer;font-size:var(--fs-m)}#oneHand .row1{align-items:center}
+  #navToast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 80px);z-index:40;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:99px;padding:12px 18px;font-size:var(--fs-s);max-width:90vw;text-align:center;box-shadow:0 8px 24px #0006}
+  #navToast[hidden]{display:none}
+  :is(#p_home,#p_style,#p_fuel,#p_roads,#p_car,#p_log) :is(button,select,input[type=search],input[type=text],input[type=date],input[type=number]):not(.leaflet-container *){min-height:48px}
+  :is(#p_home,#p_style,#p_fuel,#p_roads,#p_car,#p_log) .sw{min-height:48px}
+  :is(#p_home,#p_style,#p_fuel,#p_roads,#p_car,#p_log) input[type=checkbox]{width:24px;height:24px;flex:none}
+  .ht-edit button{width:48px;min-width:48px;height:48px}
+  :is(#p_home,#p_style,#p_fuel,#p_roads,#p_car,#p_log) summary{min-height:48px;display:flex;align-items:center;cursor:pointer}
+  nav button{min-height:48px}
   /* disclosure levels (Motorist / Insight / Engineer) */
   body[data-lvl=motorist] .ins,body[data-lvl=motorist] .eng,body[data-lvl=insight] .eng{display:none!important}
   body:not([data-lvl]) .ins,body:not([data-lvl]) .eng{display:none}
   @media (min-width:700px){ :root{--gap:12px;--hdr:66px;--nav:68px;--fs-m:16px;--fs-s:14px} h1{font-size:var(--fs-xl)} nav button{font-size:var(--fs-m)} }
-  @media (orientation:landscape) and (max-height:500px){ :root{--hdr:48px;--nav:46px;--gap:8px} h1{font-size:var(--fs-m)} nav button{font-size:var(--fs-s)} header button{padding:6px 12px} #btnTheme{width:36px;height:36px} .tile{padding:6px 12px} }
+  @media (orientation:landscape) and (max-height:500px){ :root{--hdr:48px;--nav:48px;--gap:8px} h1{font-size:var(--fs-m)} nav button{font-size:var(--fs-s)} header button{padding:6px 12px} #btnTheme{width:36px;height:36px} .tile{padding:6px 12px} }
   @media (max-width:520px){ h1{display:none} }   /* phones: the status line matters more than the wordmark */
   #regen{flex:none;display:none;margin-bottom:var(--gap);background:var(--warnBg);border:2px solid var(--warn);color:var(--warnTxt);border-radius:var(--r-s);padding:12px 16px;font-weight:600;}
   #regen b{color:var(--txt)}
@@ -889,6 +903,11 @@ const KobdSim = SIM ? (function(){
         <p class="note">Standard engine/emissions codes only. Skoda-specific warnings (brake pads, ABS, airbags) need a VAG tool.</p>
       </section>
     </div>
+    <div class="cols"><section id="oneHand"><h2>One-handed use</h2>
+      <div class="row1"><span class="grow">Controls on the side of my</span><span class="seg" role="group" aria-label="Hand"><button type="button" id="hdR" aria-pressed="true">Right hand</button><button type="button" id="hdL" aria-pressed="false">Left hand</button></span></div>
+      <label class="sw"><input type="checkbox" id="optSwipe"> <span>Swipe left or right between Home, Journeys, Fuel, Roads and Car</span></label>
+      <label class="sw"><input type="checkbox" id="optBack"> <span>Show the Back button on detail screens</span></label>
+      <p class="note">Neither is required: the bottom bar, the Android Back gesture and the browser Back button always work. Back returns to the previous screen with its place, filters and open sections kept. Pressing Back at Home asks once before leaving the app.</p></section></div>
   </div>
 
   <!-- FUEL -->
@@ -967,6 +986,8 @@ const KobdSim = SIM ? (function(){
   </div>
 </main>
 
+<button type="button" id="backBtn" hidden aria-label="Back">‹ Back</button>
+<div id="navToast" role="status" aria-live="polite" hidden></div>
 <nav>
   <button data-p="home" class="sel">Home</button>
   <button data-p="style">Journeys</button>
@@ -3104,8 +3125,9 @@ setInterval(() => { try{ if ($('p_home').classList.contains('sel')) HomeUI_.tick
 
 // ---------- destinations (v6.8.0): Home, Journeys, Fuel, Roads, Car. Live drive and System activity are reached from Home and Car ----------
 var PANE_NAV = {home:'home', drive:'home', style:'style', fuel:'fuel', roads:'roads', car:'car', log:'car'};
-function openPane(p, boot){
+function openPane(p, boot, viaBack){
   if (!PANE_NAV[p]) p = 'home';
+  const prevEl = document.querySelector('.pane.sel'); if (prevEl && typeof Nav !== 'undefined') Nav.scrolls[prevEl.id] = prevEl.scrollTop;
   if (typeof MapUI !== 'undefined') MapUI.close();
   const nb = PANE_NAV[p];
   document.querySelectorAll('nav button').forEach(x=>{ const on = x.dataset.p===nb; x.classList.toggle('sel', on); if (on && x.scrollIntoView) { try{ x.scrollIntoView({inline:'nearest', block:'nearest'}); }catch{} } });
@@ -3115,6 +3137,7 @@ function openPane(p, boot){
   if (p==='home') HomeUI_.render();
   if (p==='log') actDraw();
   if (!boot) try{ localStorage.setItem('kobd_tab', p); }catch{}      // a restore at start-up is not a choice: nothing new is stored until the user navigates
+  if (typeof Nav !== 'undefined') Nav.entered(p, boot, viaBack);
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>openPane(b.dataset.p));
 // ---------- horizontal swipe between destinations (v6.8.0). Direct navigation (the bottom bar) always remains. ----------
@@ -3132,17 +3155,67 @@ const Swipe = (() => {
   };
   const current = () => { const p = document.querySelector('.pane.sel'); return p ? p.id.slice(2) : null; };
   const modal = () => !!document.querySelector('dialog[open]') || !!document.querySelector('#mapView.show') || document.body.classList.contains('modal-open');
-  function start(e) { t0 = null; if (e.touches.length !== 1) return; const t = e.touches[0]; if (t.clientX < EDGE || t.clientX > innerWidth - EDGE) return; const c = current(); if (!ORDER.includes(c) || modal() || own(e.target)) return; t0 = {x: t.clientX, y: t.clientY, t: Date.now(), c}; }
+  function start(e) { t0 = null; if (store.get('swipeNav', true) === false) return; if (e.touches.length !== 1) return; const t = e.touches[0]; if (t.clientX < EDGE || t.clientX > innerWidth - EDGE) return; const c = current(); if (!(ORDER.includes(c) || c === 'log') || modal() || own(e.target)) return; t0 = {x: t.clientX, y: t.clientY, t: Date.now(), c}; }
   function move(e) { if (t0 && e.touches.length !== 1) t0 = null; }
   function end(e) {
     if (!t0) return; const s = t0; t0 = null; const t = e.changedTouches[0]; if (!t || current() !== s.c || modal()) return;
     const dx = t.clientX - s.x, dy = t.clientY - s.y;
     if (Math.abs(dx) < Math.max(MIN, innerWidth * 0.18) || Math.abs(dy) > Math.abs(dx) * 0.5 || Date.now() - s.t > MAXMS) return;
+    if (s.c === 'log') { if (dx > 0) Nav.back(); return; }                  // swipe-back from a detail view; nothing to swipe forward to
     const i = ORDER.indexOf(s.c) + (dx < 0 ? 1 : -1); if (i < 0 || i >= ORDER.length) return;
     openPane(ORDER[i]);
   }
   document.addEventListener('touchstart', start, {passive: true}); document.addEventListener('touchmove', move, {passive: true}); document.addEventListener('touchend', end, {passive: true}); document.addEventListener('touchcancel', () => { t0 = null; }, {passive: true});
   return {ORDER};
+})();
+
+// ---------- one-handed navigation (v6.8.0, permanent design principle): logical Back, Android back / browser history, exit protection ----------
+// Five destinations are peers (bottom bar). Everything else is a detail view with a parent: Live drive and System activity (and the trip map overlay). Back goes to the previous
+// logical view; scroll position, filters and open sections live in the (kept) panes and the scroll offsets are restored. The browser history holds exactly one marker entry above a
+// guard, so Android's Back gesture and the browser Back button are always handled here: a first Back at the root asks once, a second within 2.5 s leaves. Navigation never touches acquisition.
+const Nav = (() => {
+  const MAIN = ['home', 'style', 'fuel', 'roads', 'car'];
+  let stack = ['home'], armedAt = 0, armed = false, leaving = false; const scrolls = {};
+  const cur = () => { const p = document.querySelector('.pane.sel'); return p ? p.id.slice(2) : 'home'; };
+  const mapOpen = () => $('mapView').classList.contains('show');
+  function sync() {
+    const hand = store.get('hand', 'right') === 'left' ? 'left' : 'right'; document.body.dataset.hand = hand;
+    $('hdR').setAttribute('aria-pressed', String(hand === 'right')); $('hdL').setAttribute('aria-pressed', String(hand === 'left'));
+    $('optSwipe').checked = store.get('swipeNav', true) !== false; $('optBack').checked = store.get('backBtn', true) !== false;
+    $('backBtn').hidden = !(store.get('backBtn', true) !== false && (cur() === 'log' || mapOpen()));
+  }
+  function entered(p, boot, viaBack) {
+    if (!viaBack) {
+      if (MAIN.includes(p)) stack = p === 'home' ? ['home'] : ['home', p];
+      else { if (stack[stack.length - 1] !== p) stack.push(p); if (stack.length > 4) stack = [stack[0], ...stack.slice(-3)]; }
+    } else { const el = $('p_' + p); if (el) requestAnimationFrame(() => { el.scrollTop = scrolls['p_' + p] || 0; }); }
+    sync();
+  }
+  function toast(t) { const e = $('navToast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { e.hidden = true; }, 2500); }
+  function back() {
+    const ae = document.activeElement;
+    if (ae && ae !== document.body && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) { ae.blur(); return 'field'; }     // first Back closes the keyboard, never loses the screen
+    const dlg = document.querySelector('dialog[open]'); if (dlg) { try { dlg.close(); } catch {} return 'dialog'; }
+    if (mapOpen()) { MapUI.close(); sync(); return 'map'; }
+    if (stack.length > 1) { stack.pop(); openPane(stack[stack.length - 1], false, true); return 'pane'; }
+    return 'root';
+  }
+  function arm() { try { history.replaceState({kq: 'guard'}, ''); history.pushState({kq: 'app'}, ''); armed = true; } catch {} }
+  addEventListener('popstate', () => {
+    if (!armed) return;
+    const r = back();
+    if (r === 'root') {
+      if (Date.now() - armedAt < 2500) { armed = false; leaving = true; history.back(); return; }
+      armedAt = Date.now(); toast(JR.active ? 'A journey is being recorded. Press Back again to leave the app.' : 'Press Back again to leave the app.');
+    }
+    try { history.pushState({kq: 'app'}, ''); } catch {}
+  });
+  $('backBtn').onclick = () => { back(); };
+  new MutationObserver(sync).observe($('mapView'), {attributes: true, attributeFilter: ['class']});
+  const setp = (k, v) => { store.set(k, v); sync(); };
+  $('hdR').onclick = () => setp('hand', 'right'); $('hdL').onclick = () => setp('hand', 'left');
+  $('optSwipe').onchange = e => setp('swipeNav', e.target.checked); $('optBack').onchange = e => setp('backBtn', e.target.checked);
+  return {entered, back, arm, sync, scrolls, state: () => ({stack: stack.slice(), armed, leaving, cur: cur()})};
 })();
 
 $('goLog').onclick = () => openPane('log'); $('logBack').onclick = () => openPane('car');
@@ -3168,6 +3241,7 @@ applyUnitLabels(); unitNotes();
   b.innerHTML = '<p>' + esc(RoadPrivacy.NOTE) + '</p><p><b>Contacted automatically (only while you use the feature):</b></p>' + RoadPrivacy.SERVICES.filter(s => s.kind === 'automatic').map(s => '<p><b>' + esc(s.name) + '</b> (' + esc(s.host) + '): ' + esc(s.receives) + ' ' + esc(s.when) + '</p>').join('') + '<p><b>Contacted only when you open a link:</b> ' + RoadPrivacy.SERVICES.filter(s => s.kind === 'you-open').map(s => esc(s.host)).join(', ') + '.</p>'; })();
 renderIdle();                                                         // first paint: nothing live yet, last trip / last known figures
 try{ const t = localStorage.getItem('kobd_tab'); if (t && PANE_NAV[t] && t !== 'home') openPane(t, true); else openPane('home', true); }catch{ openPane('home', true); }
+Nav.arm(); Nav.sync();
 </script>
 </body>
 </html>

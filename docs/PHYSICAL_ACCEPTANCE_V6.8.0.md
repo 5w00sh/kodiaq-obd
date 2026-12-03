@@ -14,6 +14,15 @@ Browser and simulator tests are SYNTHETIC evidence and do not replace this. Mark
 - [ ] Android font size at Large and Largest, and display size Large: no clipped or overlapping text on Home, Journeys, Fuel, Roads, Car.
 - [ ] Dark and light themes both readable in daylight.
 
+**A2. One-handed use (parked, one thumb, each hand in turn; Car > One-handed use sets the side)**
+- [ ] Right hand and left hand: Live drive (Home) and Back (System activity, trip map) fall under the thumb, clear of Android's gesture bar; none needs a second hand.
+- [ ] Android Back gesture: from System activity returns to Car with scroll position, search text and open sections kept; at Home the first Back asks "Press Back again to leave", the second leaves; with a journey recording the message says so.
+- [ ] Back with the keyboard open closes the keyboard first; Back with a dialog or the trip map open closes that first.
+- [ ] Back button and swipe gestures can each be switched off in Car > One-handed use; the bottom bar and system Back still work.
+- [ ] Swipe right on System activity goes back; swipes on the map, a slider, a text field or a scrolling strip never change screen.
+- [ ] 48 dp targets feel right with your thumb on Home, Journeys, Fuel, Roads, Car and System activity (note any you miss); the header buttons (Connect, Demo, Stop, theme) are still at the top: record whether that is acceptable.
+- [ ] Navigate rapidly between screens during a recording drive (parked, engine running): the journey, the adapter link and live values are unaffected.
+
 **B. Adapter and vehicle (ignition on, engine off, then running)**
 - [ ] Connect: status strip says what is happening in plain words; ECU line says "ECU responding" only once real replies arrive.
 - [ ] Switch the ignition off with the adapter connected: strip says "ECU not responding" with "cause not established", not "healthy".

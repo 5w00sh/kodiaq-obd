@@ -42,6 +42,7 @@ python3 test_home.py
 python3 test_home_layout.py
 python3 test_private_points.py
 python3 test_swipe.py
+python3 test_onehand.py
 python3 test_panes_visual.py
 python3 test_activity_app.py
 python3 test_readability.py
