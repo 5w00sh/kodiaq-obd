@@ -1,0 +1,83 @@
+{
+ "name": "unexpected drop then automatic reconnection",
+ "evidence": "SYNTHETIC",
+ "setup": {
+  "sim": {
+   "granted": true
+  },
+  "local": {
+   "autoconn": {
+    "enabled": true,
+    "manualOff": false,
+    "granted": true
+   }
+  }
+ },
+ "timeline": [
+  {
+   "t": 7,
+   "op": "adapter",
+   "up": false,
+   "how": "error"
+  },
+  {
+   "t": 10,
+   "op": "adapter",
+   "up": true
+  }
+ ],
+ "expect": [
+  {
+   "t": 6,
+   "within": 8,
+   "probe": "tile",
+   "name": "rpm",
+   "not_equals": "\u2013",
+   "label": "live before the drop"
+  },
+  {
+   "t": 8,
+   "within": 4,
+   "probe": "status",
+   "contains": "Connection lost",
+   "label": "loss reported plainly"
+  },
+  {
+   "t": 8,
+   "within": 4,
+   "probe": "tile",
+   "name": "rpm",
+   "equals": "\u2013",
+   "label": "no stale value shown as live after the drop"
+  },
+  {
+   "t": 13,
+   "within": 15,
+   "probe": "conn",
+   "equals": "connected",
+   "label": "reconnected automatically"
+  },
+  {
+   "t": 13,
+   "within": 15,
+   "probe": "tile",
+   "name": "rpm",
+   "not_equals": "\u2013",
+   "label": "rpm live again"
+  },
+  {
+   "t": 28,
+   "probe": "counts",
+   "name": "requestPort",
+   "equals": 0,
+   "label": "chooser never opened during reconnection"
+  },
+  {
+   "t": 28,
+   "probe": "counts",
+   "name": "maxReaders",
+   "lte": 1,
+   "label": "never two serial readers"
+  }
+ ]
+}

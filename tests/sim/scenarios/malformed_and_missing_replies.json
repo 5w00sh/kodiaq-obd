@@ -1,0 +1,95 @@
+{
+ "name": "malformed, missing and stale-by-silence replies",
+ "evidence": "SYNTHETIC",
+ "setup": {
+  "sim": {
+   "granted": true
+  },
+  "local": {
+   "autoconn": {
+    "enabled": true,
+    "manualOff": false,
+    "granted": true
+   }
+  }
+ },
+ "timeline": [
+  {
+   "t": 6,
+   "op": "fault",
+   "pid": "0D",
+   "spec": {
+    "kind": "malformed",
+    "how": "garbage"
+   }
+  },
+  {
+   "t": 6,
+   "op": "fault",
+   "pid": "05",
+   "spec": {
+    "kind": "nodata"
+   }
+  },
+  {
+   "t": 6,
+   "op": "fault",
+   "pid": "0C",
+   "spec": {
+    "kind": "malformed",
+    "how": "control"
+   }
+  },
+  {
+   "t": 14,
+   "op": "clearFault",
+   "pid": "0D"
+  },
+  {
+   "t": 14,
+   "op": "clearFault",
+   "pid": "0C"
+  }
+ ],
+ "expect": [
+  {
+   "t": 5,
+   "within": 8,
+   "probe": "tile",
+   "name": "speed",
+   "not_equals": "\u2013",
+   "label": "live first"
+  },
+  {
+   "t": 10,
+   "within": 6,
+   "probe": "tile",
+   "name": "speed",
+   "equals": "\u2013",
+   "label": "garbled speed reply is unavailable, not a number"
+  },
+  {
+   "t": 10,
+   "within": 6,
+   "probe": "tile",
+   "name": "coolant",
+   "equals": "\u2013",
+   "label": "NO DATA coolant is unavailable, not zero"
+  },
+  {
+   "t": 10,
+   "probe": "eval",
+   "expr": "document.querySelector('#t_speed .val').textContent.includes('NaN')",
+   "equals": false,
+   "label": "no NaN on screen"
+  },
+  {
+   "t": 18,
+   "within": 8,
+   "probe": "tile",
+   "name": "speed",
+   "not_equals": "\u2013",
+   "label": "recovers when replies are good again"
+  }
+ ]
+}

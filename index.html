@@ -644,6 +644,7 @@ const KobdSim = SIM ? (function(){
     <svg class="i-night" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>
   </button>
 </header>
+<div id="synthBanner" hidden style="background:#7a1d1d;color:#fff;padding:6px 10px;border-radius:8px;margin:6px 0;font-weight:600">SIMULATED ADAPTER · synthetic data · test origin only</div>
 
 <button id="updToast" type="button" role="status">Update available – tap to reload</button>
 <div id="simBar" role="status">Simulation · not your real car or data</div>
@@ -791,7 +792,6 @@ const KobdSim = SIM ? (function(){
         <h2>Fault codes</h2>
         <div class="row">
           <button id="btnRead" disabled>Read codes</button>
-          <button class="danger" id="btnClear" disabled>Clear codes</button>
         </div>
         <div id="dtcs" class="note">Not read yet.</div>
         <p class="note">Standard engine/emissions codes only. Skoda-specific warnings (brake pads, ABS, airbags) need a VAG tool.</p>
@@ -867,7 +867,8 @@ const KobdSim = SIM ? (function(){
         <pre id="log"></pre>
       </section>
     </div>
-    <p class="note">Plug in the iCar2 (press its button if the light is off), pair it in Android Bluetooth settings once (PIN 1234 or 0000), ignition on, then Connect. Read-only except "Clear codes". Set it up before you drive, don't touch it while driving.</p>
+    <p class="note"><label><input type="checkbox" id="autoConn"> Connect to my adapter automatically</label><br><small>Only the adapter you chose before; the chooser never opens by itself. Stopping manually pauses this until you tap Connect.</small></p>
+    <p class="note">Plug in the iCar2 (press its button if the light is off), pair it in Android Bluetooth settings once (PIN 1234 or 0000), ignition on, then Connect. This app only reads: it cannot clear fault codes or change anything in the car. Set it up before you drive, don't touch it while driving.</p>
   </div>
 </main>
 
@@ -881,6 +882,8 @@ const KobdSim = SIM ? (function(){
 </nav>
 
 <script src="road/privacy.js"></script>
+<script src="road/gateway.js"></script>
+<script src="road/connection.js"></script>
 <script src="road/storage.js"></script>
 <script src="road/units.js"></script>
 <script src="road/fuel.js"></script>
@@ -911,7 +914,7 @@ function ui(connected){
   if (connected) for (const id in STALE) setStale(id, false);
   $('btnConnect').disabled = connected; $('btnDemo').disabled = connected;
   $('btnStop').disabled = !connected;
-  $('btnRead').disabled = !connected; $('btnClear').disabled = !connected; $('btnScan').disabled = !connected;
+  $('btnRead').disabled = !connected; $('btnScan').disabled = !connected;
   if (typeof RR !== 'undefined') RR.sync();
 }
 
@@ -930,26 +933,34 @@ async function readUntilPrompt(timeout=2500){
 }
 let cmdChain = Promise.resolve();
 function cmd(c, timeout){
+  c = ObdGateway.check(c);                                           // SI-3: only read-only requests ever reach the adapter (throws before anything is written)
   const run = async ()=>{
     await writer.write(enc.encode(c + '\r'));
     const raw = await readUntilPrompt(timeout);
-    return raw.split(/[\r\n]+/).map(l=>l.trim()).filter(l=>l && l!==c && !/^SEARCHING/i.test(l));
+    return ObdGateway.cleanLines(raw.split(/[\r\n]+/).map(l=>l.trim()).filter(l=>l && l!==c && !/^SEARCHING/i.test(l))).lines;   // SI-2: bounded plain ASCII only
   };
   const p = cmdChain.then(run, run); cmdChain = p.catch(()=>{}); return p;
 }
 
 let atzSilent = false;
-async function initElm(){
+function synthGuard(banner, host){                 // a test adapter (KODIAQ-SIM-ELM327) must never feed real vehicle records: it is only accepted on a localhost test origin, whose storage is separate
+  if (!/KODIAQ-SIM/i.test(banner)) return;
+  if (!/^(localhost|127\.0\.0\.1)$/.test(host || location.hostname)) throw new Error('Simulated adapter refused: it can only be used on the local test origin, never with your real records');
+  document.body.dataset.synthetic = '1'; const b = $('synthBanner'); if (b) b.hidden = false;
+}
+async function initElm(o){
   atzSilent = false;
   setStatus('Initialising…','busy');
   for (const c of ['ATZ','ATE0','ATL0','ATS0','ATH0','ATSP0']){
-    try { const r = await cmd(c, c==='ATZ'?5000:2500); log(c+' → '+r.join(' | ')); }
+    try { const r = await cmd(c, c==='ATZ'?5000:2500); log(c+' → '+r.join(' | ')); if (c==='ATZ') synthGuard(r.join(' ')); }
     catch(e){ log(c+' → '+e.message); if (c==='ATZ'){ atzSilent = true; throw e; } }
   }
   const p = await cmd('0100', 8000); // first query triggers protocol search
   log('0100 → '+p.join(' | '));
-  if (!p.some(l=>/^4100/i.test(l))) throw new Error('No reply from car ECU (is ignition on?)');
+  if (!p.some(l=>/^4100/i.test(l))){ if (o && o.tolerateSilent){ Conn.ecuReply(false); return false; } throw new Error('No reply from car ECU (is ignition on?)'); }
+  Conn.ecuReply(true);
   const proto = await cmd('ATDPN'); log('Protocol → '+proto.join(' '));
+  return true;
 }
 
 // ---------- PIDs ----------
@@ -1604,14 +1615,19 @@ async function loop(){
   let tick = 0;
   while (running){
     try{
+      freshSweep(); ecuStatusSync();
       if (demo){ demoStep(); await new Promise(r=>setTimeout(r,250)); }
       else {
+        let valid = 0;
         for (const [name,p] of Object.entries(PIDS)){
           if (!running) break;
           if (unsupported.has(name) || (supportedPids.size && !supportedPids.has(p.pid))) { show(name,null); continue; }
           if (!p.fast && tick%5) continue;
           const v = await readPid(name); if (!running) break; latest[name]=v; show(name,v);
+          if (v != null){ Conn.measured(name); valid++; }
         }
+        Conn.ecuReply(valid > 0);
+        freshSweep(); ecuStatusSync();
         if (!running) break;                                              // Stop pressed mid-read: never repaint over the cleared tiles
         if (tick%5===0) fuelSample(latest.fuel);
         if (fuelMethod){ curLph = await readFuelLph(); if (!running) break; }
@@ -1629,7 +1645,7 @@ async function loop(){
       }
       if (demo || tripOpen) record(); tick++;
     }catch(e){
-      log('Error: '+e.message);
+      log('Error: '+e.message); if (/timeout/i.test(e.message)) Conn.ecuReply(false);
       if (/closed|lost|disconnect/i.test(e.message)){ await stop('Connection lost'); return; }
       await new Promise(r=>setTimeout(r,500));
     }
@@ -1641,7 +1657,7 @@ async function loop(){
 // =====================================================================
 // HEALTH SCAN + LEARNING MODE
 // =====================================================================
-const APP_VERSION = '6.7.4';
+const APP_VERSION = '6.7.5-dev.1';
 // confident decoders for standard mode-01 PIDs (anything else is stored as raw hex)
 const DEC = {
   '04':['Engine load','%',b=>b[0]*100/255], '05':['Coolant','°C',b=>tempC(b[0])], '0B':['Intake manifold pressure','kPa',b=>b[0]],
@@ -1977,32 +1993,57 @@ async function readCodes(){
   }catch(e){ $('dtcs').textContent = 'Read failed: '+e.message; }
   running = true; loop();
 }
-async function clearCodes(){
-  if (!confirm('Clear all fault codes and switch off the engine warning light?\n\nThis also resets emissions readiness monitors (can matter before an MOT). Engine OFF, ignition ON.')) return;
-  if (demo){ $('dtcs').innerHTML='<div>Cleared (demo)</div>'; return; }
-  running = false; await new Promise(r=>setTimeout(r,400));
-  try{ const r = await cmd('04',5000); log('04 → '+r.join(' ')); $('dtcs').innerHTML = r.some(l=>/^44/.test(l)) ? '<div>Cleared. Re-read to confirm.</div>' : '<div>Car refused the clear (engine running?)</div>'; }
-  catch(e){ $('dtcs').textContent = 'Clear failed: '+e.message; }
-  running = true; loop();
-}
-
 // ---------- connect / stop ----------
 let wakeLock;
 async function keepAwake(){ try{ wakeLock = await navigator.wakeLock?.request('screen'); }catch{} }
 $('asleep').onclick = ()=>showAsleep(false);
 function showAsleep(on){ $('asleep').classList.toggle('show', !!on); }
-let openFailed = false;
-async function connect(){
-  if (!supported){ alert('Web Serial not available here, see the note at the top.'); return; }
-  showAsleep(false); openFailed = false;
-  if (RR.on) RR.askPerm().catch(()=>{});                // inside the Connect tap (a user gesture): connecting also grants motion access, no extra tap
+let openFailed = false, connecting = false, waitingEcu = false;
+// ConnectionManager (road/connection.js): owns the adapter link only. Automatic reconnection never opens the chooser; the journey/trip logic below is independent of it.
+const Conn = ConnectionManager.create({
+  serial: SIM ? {requestPort: ()=>KobdSim.requestPort()} : (supported ? navigator.serial : null),
+  config: {ecuTtlMs: window.__ECU_TTL_MS || 20000},
+  now: realNow, setTimer: (f,ms)=>setTimeout(f,ms), clearTimer: id=>clearTimeout(id), log: m=>log(m),
+  storage: {get: k=>store.get(k, null), set: (k,v)=>store.set(k, JSON.parse(v))},
+  wantAuto: ()=> document.visibilityState === 'visible' && !running && !connecting,       // never poll the adapter/ECU from a hidden or parked app
+  onAutoOpen: p => connect({auto:true, port:p}),
+});
+Conn.on(()=>{ if (!running && !waitingEcu){ const t = Conn.text(); if (t) setStatus(t, 'busy'); } });
+const FRESH_MS = {fast: 10000, slow: 90000};                    // a tile older than this is shown as unavailable ("–"), never as a live value and never as zero
+let ecuNoteShown = false, ecuPrevStatus = '';
+function freshSweep(){ for (const [name,p] of Object.entries(PIDS)) if (latest[name] != null && !Conn.isFresh(name, p.fast ? FRESH_MS.fast : FRESH_MS.slow)){ latest[name] = null; show(name, null); } }   // stale is never shown as live, never as zero
+function ecuStatusSync(){
+  const es = Conn.ecuState();
+  if (es === 'silent' && !ecuNoteShown){ ecuNoteShown = true; ecuPrevStatus = $('status').textContent; setStatus('Adapter connected — waiting for vehicle data','busy'); }
+  else if (es === 'responding' && ecuNoteShown){ ecuNoteShown = false; setStatus(ecuPrevStatus && !/waiting for vehicle/.test(ecuPrevStatus) ? ecuPrevStatus : 'Connected','on'); }
+}
+async function waitForEcu(){                                       // adapter answered, car did not (ignition off): ask gently, never hammer the ECU
+  waitingEcu = true; ui(true); setStatus('Adapter connected — waiting for vehicle data','busy');
+  while (waitingEcu && port){
+    await new Promise(r=>setTimeout(r, window.__ECU_WAIT_MS || 20000)); if (!waitingEcu || !port) break;
+    try{ const p = await cmd('0100', 8000); if (p.some(l=>/^4100/i.test(l))){ Conn.ecuReply(true); waitingEcu = false; return true; } }
+    catch(e){ if (/closed|lost|disconnect/i.test(e.message)){ waitingEcu = false; await stop('Connection lost'); return false; } }
+  }
+  waitingEcu = false; return false;
+}
+async function connect(opts){
+  const auto = !!(opts && opts.auto);
+  if (connecting || running || demo){ if (auto){ try{ opts.port.close(); }catch{} Conn.released(); } return; }
+  if (!supported){ if (!auto) alert('Web Serial not available here, see the note at the top.'); return; }
+  connecting = true; if (!auto) showAsleep(false); openFailed = false;
+  if (!auto && RR.on) RR.askPerm().catch(()=>{});       // inside the Connect tap (a user gesture): connecting also grants motion access, no extra tap
   try{
-    setStatus('Choose the adapter…','busy');
-    port = SIM ? await KobdSim.requestPort() : await navigator.serial.requestPort({ allowedBluetoothServiceClassIds:[SPP], filters:[{bluetoothServiceClassId:SPP}] });
-    for (let i=1;;i++){ try{ await port.open({ baudRate: 38400 }); break; } catch(e){ if (i>=3){ openFailed = true; throw e; } log('Open attempt '+i+' failed, retrying… (press the iCar2 button if its light is off)'); setStatus('Waking adapter… press its button','busy'); await new Promise(r=>setTimeout(r,2000)); } }
+    if (auto){ port = opts.port; setStatus('Connecting automatically…','busy'); }
+    else {
+      setStatus('Choose the adapter…','busy');
+      try{ port = await Conn.connectManual((i)=>{ log('Open attempt '+i+' failed, retrying… (press the iCar2 button if its light is off)'); setStatus('Waking adapter… press its button','busy'); }); }
+      catch(e){ openFailed = !!e.openFailed; throw e; }
+    }
     samples = samples.filter(s=>!s.demo); $('btnCsv').disabled = !samples.length; $('logInfo').textContent = samples.length ? samples.length+' samples. Logs ~1 sample/second while connected.' : '0 samples. Logs ~1 sample/second while connected.';   // nothing demo-made stays when a real connection starts
     writer = port.writable.getWriter(); reader = port.readable.getReader(); buf=''; fuelReset();
-    await initElm();
+    const ecuOk = await initElm({tolerateSilent: auto});
+    if (!ecuOk && !(await waitForEcu())) { connecting = false; return; }
+    waitingEcu = false;
     await detectSupport();
     tripOpen = false; offSince = null; tripPausedAt = null; startAt = null; engineWas = null; pre = null;
     try{ const rb = await rawPid('0C'); const rpm0 = rb ? ((rb[0]*256)+rb[1])/4 : 0;
@@ -2015,10 +2056,12 @@ async function connect(){
     if (Date.now() - store.get('lastFullScan', 0) > 20*3600*1000) setTimeout(()=>fullScan(true), 1500);
   }catch(e){ log('Connect failed: '+e.message);
     const asleep = openFailed || atzSilent;           // port would not open / adapter never answered ATZ
-    if (asleep) showAsleep(true);
-    await stop(asleep ? 'Adapter asleep' : 'Not connected'); }
+    if (auto){ waitingEcu = false; await stop('Connection lost'); }       // quiet: the manager retries with backoff, nothing flashes at the driver
+    else { if (asleep) showAsleep(true); await stop(asleep ? 'Adapter asleep' : 'Not connected'); } }
+  finally { connecting = false; }
 }
 async function stop(msg){
+  waitingEcu = false;
   if (!demo && dpf.active && msg==='Stopped' && !confirm('The engine is cleaning its exhaust filter. Stopping this app does not affect that. Stop the app?')) return;
   if (demo && dpf.active) logRegen(false);
   if (demo && _sfBackup){ sinceFill = _sfBackup; _sfBackup = null; if (_cumBackup){ obdCum = _cumBackup; _cumBackup = null; } }
@@ -2031,6 +2074,8 @@ async function stop(msg){
   try{ reader?.releaseLock(); }catch{} try{ writer?.releaseLock(); }catch{}
   try{ await port?.close(); }catch{}
   port = reader = writer = null; ui(false); setStatus(msg||'Stopped'); wakeLock?.release?.();
+  ecuNoteShown = false; Conn.resetMeasurements();
+  if (!wasDemo){ if (msg === 'Stopped') Conn.manualDisconnect(); else if (msg === 'Connection lost') Conn.lost('lost'); else Conn.released(); }
   if (wasDemo){                                                       // nothing the demo made may stay on screen
     fuelReset(); trip = {km:0, L:0, idleL:0, t0:null, odo0:null}; lastInt = null; newStyle(); renderStyle();
     dpf = {active:false, src:null, since:null, km0:null, trigger:null, egt:null, flag8B:null, susp:0, tripRegen:false, logged8B:dpf.logged8B}; renderDpf();
@@ -2066,11 +2111,13 @@ function csv(){
   a.download = 'kodiaq-obd-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.csv'; a.click();
 }
 
-$('btnConnect').onclick = connect;
+$('btnConnect').onclick = ()=>connect();
+$('autoConn').checked = Conn.prefs.enabled; $('autoConn').onchange = e=>Conn.setEnabled(e.target.checked);
+document.addEventListener('visibilitychange', ()=>{ if (document.visibilityState === 'visible') Conn.poke(); });
+if (!SIM) Conn.startAuto();
 $('btnDemo').onclick = startDemo;
 $('btnStop').onclick = ()=>stop('Stopped');
 $('btnRead').onclick = readCodes;
-$('btnClear').onclick = clearCodes;
 $('btnCsv').onclick = csv;
 $('btnFill').onclick = ()=>ffOpen('new');
 $('btnScan').onclick = ()=>fullScan(false);

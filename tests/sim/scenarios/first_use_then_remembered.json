@@ -1,0 +1,44 @@
+{
+ "name": "first use needs one tap, then the adapter is remembered",
+ "evidence": "SYNTHETIC",
+ "setup": {
+  "sim": {},
+  "connect": "tap"
+ },
+ "timeline": [
+  {
+   "t": 12,
+   "op": "reload"
+  }
+ ],
+ "expect": [
+  {
+   "t": 6,
+   "within": 8,
+   "probe": "conn",
+   "equals": "connected",
+   "label": "connected after one tap"
+  },
+  {
+   "t": 6,
+   "probe": "counts",
+   "name": "requestPort",
+   "equals": 1,
+   "label": "chooser used once"
+  },
+  {
+   "t": 18,
+   "within": 8,
+   "probe": "conn",
+   "equals": "connected",
+   "label": "after reopening the app: connected automatically"
+  },
+  {
+   "t": 18,
+   "probe": "counts",
+   "name": "requestPort",
+   "equals": 0,
+   "label": "chooser not used again"
+  }
+ ]
+}

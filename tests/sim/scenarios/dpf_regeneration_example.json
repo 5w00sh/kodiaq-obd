@@ -1,0 +1,41 @@
+{
+ "name": "DPF regeneration (architecture example)",
+ "evidence": "SYNTHETIC",
+ "setup": {
+  "sim": {
+   "granted": true
+  },
+  "local": {
+   "autoconn": {
+    "enabled": true,
+    "manualOff": false,
+    "granted": true
+   }
+  }
+ },
+ "timeline": [
+  {
+   "t": 8,
+   "op": "dpf",
+   "regen": true,
+   "soot": 90
+  }
+ ],
+ "expect": [
+  {
+   "t": 6,
+   "within": 8,
+   "probe": "conn",
+   "equals": "connected",
+   "label": "connected"
+  },
+  {
+   "t": 14,
+   "within": 10,
+   "probe": "eval",
+   "expr": "dpf.active",
+   "equals": true,
+   "label": "regeneration detected from the simulated car"
+  }
+ ]
+}

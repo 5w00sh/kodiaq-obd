@@ -1,0 +1,54 @@
+{
+ "name": "ECU stops answering mid-run: nothing stale stays on screen",
+ "evidence": "SYNTHETIC",
+ "setup": {
+  "sim": {
+   "granted": true
+  },
+  "local": {
+   "autoconn": {
+    "enabled": true,
+    "manualOff": false,
+    "granted": true
+   }
+  }
+ },
+ "timeline": [
+  {
+   "t": 8,
+   "op": "ecu",
+   "mode": "dead"
+  }
+ ],
+ "expect": [
+  {
+   "t": 7,
+   "within": 8,
+   "probe": "tile",
+   "name": "rpm",
+   "not_equals": "\u2013",
+   "label": "live first"
+  },
+  {
+   "t": 8,
+   "probe": "conn",
+   "equals": "connected",
+   "label": "adapter link stays up"
+  },
+  {
+   "t": 28,
+   "within": 20,
+   "probe": "tile",
+   "name": "rpm",
+   "equals": "\u2013",
+   "label": "rpm no longer shown after its limit (never a frozen number)"
+  },
+  {
+   "t": 28,
+   "within": 20,
+   "probe": "status",
+   "contains": "waiting for vehicle data",
+   "label": "status separates adapter from vehicle"
+  }
+ ]
+}

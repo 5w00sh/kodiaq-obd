@@ -1,0 +1,46 @@
+{
+ "name": "two granted adapters: never guess, one tap",
+ "evidence": "SYNTHETIC",
+ "setup": {
+  "sim": {
+   "granted": true,
+   "second": true
+  },
+  "local": {
+   "autoconn": {
+    "enabled": true,
+    "manualOff": false,
+    "granted": true
+   }
+  }
+ },
+ "expect": [
+  {
+   "t": 4,
+   "within": 6,
+   "probe": "conn",
+   "equals": "needsTap",
+   "label": "asks for a tap"
+  },
+  {
+   "t": 4,
+   "probe": "counts",
+   "name": "opens",
+   "equals": 0,
+   "label": "opened nothing"
+  },
+  {
+   "t": 4,
+   "probe": "counts",
+   "name": "requestPort",
+   "equals": 0,
+   "label": "chooser not opened by itself"
+  },
+  {
+   "t": 4,
+   "probe": "status",
+   "contains": "Tap Connect",
+   "label": "plain status"
+  }
+ ]
+}

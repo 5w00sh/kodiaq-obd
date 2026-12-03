@@ -1,0 +1,67 @@
+{
+ "name": "adapter connected, ignition off, ECU silent, then ignition on",
+ "evidence": "SYNTHETIC",
+ "setup": {
+  "sim": {
+   "granted": true,
+   "ignition": false
+  },
+  "local": {
+   "autoconn": {
+    "enabled": true,
+    "manualOff": false,
+    "granted": true
+   }
+  },
+  "ecuWaitMs": 1500
+ },
+ "timeline": [
+  {
+   "t": 9,
+   "op": "ignition",
+   "on": true
+  },
+  {
+   "t": 9,
+   "op": "engine",
+   "on": true
+  }
+ ],
+ "expect": [
+  {
+   "t": 3,
+   "within": 8,
+   "probe": "status",
+   "contains": "waiting for vehicle data",
+   "label": "adapter connected, waiting for vehicle data"
+  },
+  {
+   "t": 4,
+   "probe": "conn",
+   "equals": "connected",
+   "label": "adapter link up"
+  },
+  {
+   "t": 4,
+   "probe": "tile",
+   "name": "speed",
+   "equals": "\u2013",
+   "label": "no measurement shown while ECU silent (not zero)"
+  },
+  {
+   "t": 12,
+   "within": 12,
+   "probe": "status",
+   "not_contains": "waiting for vehicle",
+   "label": "waiting message cleared once the car answers"
+  },
+  {
+   "t": 14,
+   "within": 10,
+   "probe": "tile",
+   "name": "rpm",
+   "not_equals": "\u2013",
+   "label": "live data after ignition"
+  }
+ ]
+}

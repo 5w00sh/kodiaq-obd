@@ -1,0 +1,47 @@
+{
+ "name": "auto reconnect on open",
+ "evidence": "SYNTHETIC",
+ "setup": {
+  "sim": {
+   "granted": true
+  },
+  "local": {
+   "autoconn": {
+    "enabled": true,
+    "manualOff": false,
+    "granted": true
+   }
+  }
+ },
+ "expect": [
+  {
+   "t": 3,
+   "within": 8,
+   "probe": "conn",
+   "equals": "connected",
+   "label": "remembered adapter connected without a tap"
+  },
+  {
+   "t": 3,
+   "probe": "counts",
+   "name": "requestPort",
+   "equals": 0,
+   "label": "chooser never opened"
+  },
+  {
+   "t": 8,
+   "within": 8,
+   "probe": "status",
+   "contains": "Connected",
+   "label": "status says Connected"
+  },
+  {
+   "t": 8,
+   "within": 8,
+   "probe": "tile",
+   "name": "rpm",
+   "not_equals": "\u2013",
+   "label": "rpm tile live"
+  }
+ ]
+}

@@ -1,0 +1,68 @@
+{
+ "name": "manual stop is respected until the user connects again",
+ "evidence": "SYNTHETIC",
+ "setup": {
+  "sim": {
+   "granted": true
+  },
+  "local": {
+   "autoconn": {
+    "enabled": true,
+    "manualOff": false,
+    "granted": true
+   }
+  }
+ },
+ "timeline": [
+  {
+   "t": 6,
+   "op": "tap",
+   "sel": "#btnStop"
+  },
+  {
+   "t": 16,
+   "op": "reload"
+  }
+ ],
+ "expect": [
+  {
+   "t": 5,
+   "within": 6,
+   "probe": "conn",
+   "equals": "connected",
+   "label": "connected first"
+  },
+  {
+   "t": 8,
+   "probe": "conn",
+   "equals": "manualOff",
+   "label": "manual stop recorded"
+  },
+  {
+   "t": 8,
+   "probe": "status",
+   "contains": "Automatic connection is off",
+   "label": "plain status"
+  },
+  {
+   "t": 15,
+   "probe": "counts",
+   "name": "opens",
+   "equals": 1,
+   "label": "no reconnection attempt for 9 s after a manual stop"
+  },
+  {
+   "t": 21,
+   "probe": "conn",
+   "equals": "manualOff",
+   "label": "still off after the app is reopened"
+  },
+  {
+   "t": 21,
+   "probe": "counts",
+   "name": "opens",
+   "equals": 0,
+   "label": "and nothing was opened"
+  }
+ ]
+}

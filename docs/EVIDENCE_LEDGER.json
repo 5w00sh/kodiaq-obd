@@ -1,0 +1,14 @@
+{
+  "schema": "kodiaq-evidence-ledger-1",
+  "rule": "Only PIXEL-ONLY, PIXEL+SIM-BT and PHYSICAL evidence is recorded here by hand (SYNTHETIC evidence comes from tools/regress.py manifests). Each entry names the commit it was observed on; tools/regress.py reports an entry as NOT valid for any other commit and never inherits it. One class is never evidence for another.",
+  "classes": {
+    "SYNTHETIC": "fake serial / modelled car, headless Chromium or Node (tools/regress.py)",
+    "PIXEL-ONLY": "real Pixel and Chrome, no adapter (timers, GPS, motion, screen-off)",
+    "PIXEL+SIM-BT": "real Pixel over real Bluetooth Classic to the simulated KODIAQ-SIM-ELM327 adapter",
+    "PHYSICAL": "the owner's Pixel with the Vgate iCar2 in the Kodiaq"
+  },
+  "entries": [],
+  "not_evidence": [
+    "BlueZ SPP profile registration self-test on the PC (2 Dec 2026): proves the PC side can register the profile; it is NOT Android Bluetooth communication and is not recorded as PIXEL+SIM-BT."
+  ]
+}

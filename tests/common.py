@@ -7,7 +7,7 @@ OUT = pathlib.Path(__import__("os").environ.get("KOBD_OUT") or ROOT / "tests" / 
 OUT.mkdir(parents=True, exist_ok=True)
 
 @contextlib.contextmanager
-def app(viewport=(412, 915), mock=True, splash=False, theme=None, gps=None, net=None, motion=None, **ctx):
+def app(viewport=(412, 915), mock=True, sim=None, splash=False, theme=None, gps=None, net=None, motion=None, **ctx):
     h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT))
     h.log_message = lambda *a, **k: None
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), h)
@@ -21,6 +21,10 @@ def app(viewport=(412, 915), mock=True, splash=False, theme=None, gps=None, net=
             c.add_init_script(f"window.__MOCK_MOTION = {json.dumps(motion)};")
         if mock:
             c.add_init_script(path=str(ROOT / "tests" / "mock-adapter.js"))
+            if sim is not None:   # KODIAQ simulator (SYNTHETIC): fake navigator.serial with getPorts + fault injection, see tests/sim/README.md
+                c.add_init_script(f"window.__SIM_SERIAL = {json.dumps(sim)};")
+                c.add_init_script(path=str(ROOT / "tests" / "sim" / "adapter-sim.js"))
+                c.add_init_script(path=str(ROOT / "tests" / "sim" / "fake-serial.js"))
         # Network stub: tests never touch the internet. page.net['overpass'] / ['weather'] = JSON to serve (None = fail), ['offline'] = fail everything.
         netstate = {"log": [], "offline": False, "overpass": None, "weather": None, "tiles": False, "tiles_log": []}
         netstate.update(net or {})

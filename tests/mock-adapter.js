@@ -186,6 +186,7 @@
     _push(s) { const v = new TextEncoder().encode(s); if (this._wait) { const w = this._wait; this._wait = null; w({ value: v, done: false }); } else this._q.push(v); }
     async close() { this._open = false; }
   }
+  mock.answer = answer;                                           // the vehicle model, reused by tests/sim (fault injection sits on top of it)
   const serial = { async requestPort() { return new Port(); }, addEventListener() {}, removeEventListener() {} };
   Object.defineProperty(navigator, 'serial', { value: serial, configurable: true });
 })();

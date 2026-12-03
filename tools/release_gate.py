@@ -76,12 +76,14 @@ hits = [f for f, t in code.items() if re.search(r"\beval\(|new Function\(|docume
 rec("PASS" if not hits else "FAIL", "no eval, Function constructor, document.write or insertAdjacentHTML", ", ".join(hits))
 inner = sum(t.count("innerHTML") for t in code.values()); BASE_INNER = 46
 rec("PASS" if inner <= BASE_INNER else "FAIL", "innerHTML use does not grow (ratchet toward SI-4)", f"{inner} now, limit {BASE_INNER}")
-# OBD commands: a closed list of read-only requests. Mode 04 (clear codes) is a KNOWN exception until the gateway (SI-3) removes it from the public build.
+# OBD commands: a closed list of read-only requests (SI-3). Mode 04 (clear codes) is NOT in the public build; road/gateway.js refuses it and everything else off its allowlist.
 cmds = set(re.findall(r"""cmd\(\s*['"`]([0-9A-Za-z]+)""", html))
-allowed = {"ATDPN", "ATRV", "ATZ", "03", "07", "0A", "0902", "0100", "01", "04"}
+allowed = {"ATDPN", "ATRV", "ATZ", "03", "07", "0A", "0902", "0100", "01"}
 extra = sorted(c for c in cmds if c not in allowed and not re.fullmatch(r"01[0-9A-F]{0,2}", c))
-rec("PASS" if not extra else "FAIL", "the app only sends known OBD request types (04 is the recorded SI-3 exception)", ", ".join(extra))
+rec("PASS" if not extra else "FAIL", "the app only sends known read-only OBD request types (no Mode 04)", ", ".join(extra))
 rec("PASS" if not re.search(r"cmd\(\s*['\"`](2[0-9A-F]|3[0-9A-F]|1[0-4])", html) else "FAIL", "no write, actuator, coding or session-control service requests")
+_gp = os.path.join(ROOT, "road", "gateway.js"); gw = open(_gp, encoding="utf-8").read() if os.path.exists(_gp) else ""
+rec("PASS" if "ObdGateway.check(c)" in html and "ObdGateway" in gw and not re.search(r"cmd\(\s*['\"]04['\"]", html) and "clearCodes" not in html else "FAIL", "every adapter command passes the SI-3 gateway; no Mode 04 / clear-codes path in the public build")
 
 # 5. the privacy gate (private inputs are never printed)
 env = {}
