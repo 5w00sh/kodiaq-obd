@@ -3093,6 +3093,34 @@ function openPane(p, boot){
   if (!boot) try{ localStorage.setItem('kobd_tab', p); }catch{}      // a restore at start-up is not a choice: nothing new is stored until the user navigates
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>openPane(b.dataset.p));
+// ---------- horizontal swipe between destinations (v6.8.0). Direct navigation (the bottom bar) always remains. ----------
+// Order: Home, Journeys, Fuel, Roads, Car. One finger, mostly horizontal, deliberate; never from the screen edges (Android back gesture), never while
+// driving (Live drive), editing tiles, a map/dialog is open, or when the touch starts on anything that has its own horizontal meaning.
+const Swipe = (() => {
+  const ORDER = ['home', 'style', 'fuel', 'roads', 'car'], MIN = 72, EDGE = 24, MAXMS = 800;
+  let t0 = null;
+  const own = el => {                                                  // the touch belongs to this element, not to navigation
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      if (e.matches && e.matches('input,textarea,select,button[role=slider],[contenteditable],canvas,svg,.leaflet-container,#roads-map,#mapView,pre,table,[data-noswipe],.editing,.drag,.seg,.scrollx')) return true;
+      if (e.scrollWidth > e.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(e).overflowX) && e.tagName !== 'HTML' && e.tagName !== 'BODY' && !e.classList.contains('pane')) return true;
+    }
+    return false;
+  };
+  const current = () => { const p = document.querySelector('.pane.sel'); return p ? p.id.slice(2) : null; };
+  const modal = () => !!document.querySelector('dialog[open]') || !!document.querySelector('#mapView.show') || document.body.classList.contains('modal-open');
+  function start(e) { t0 = null; if (e.touches.length !== 1) return; const t = e.touches[0]; if (t.clientX < EDGE || t.clientX > innerWidth - EDGE) return; const c = current(); if (!ORDER.includes(c) || modal() || own(e.target)) return; t0 = {x: t.clientX, y: t.clientY, t: Date.now(), c}; }
+  function move(e) { if (t0 && e.touches.length !== 1) t0 = null; }
+  function end(e) {
+    if (!t0) return; const s = t0; t0 = null; const t = e.changedTouches[0]; if (!t || current() !== s.c || modal()) return;
+    const dx = t.clientX - s.x, dy = t.clientY - s.y;
+    if (Math.abs(dx) < Math.max(MIN, innerWidth * 0.18) || Math.abs(dy) > Math.abs(dx) * 0.5 || Date.now() - s.t > MAXMS) return;
+    const i = ORDER.indexOf(s.c) + (dx < 0 ? 1 : -1); if (i < 0 || i >= ORDER.length) return;
+    openPane(ORDER[i]);
+  }
+  document.addEventListener('touchstart', start, {passive: true}); document.addEventListener('touchmove', move, {passive: true}); document.addEventListener('touchend', end, {passive: true}); document.addEventListener('touchcancel', () => { t0 = null; }, {passive: true});
+  return {ORDER};
+})();
+
 $('goLog').onclick = () => openPane('log'); $('logBack').onclick = () => openPane('car');
 // ---- units: one re-render path for every display (v6.6.0) ----
 function applyUnitLabels(){
