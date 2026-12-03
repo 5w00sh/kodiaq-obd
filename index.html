@@ -588,6 +588,7 @@ const KobdSim = SIM ? (function(){
   .srow1{display:flex;gap:10px;align-items:flex-start;padding:4px 0;font-size:var(--fs-s)}.grow{flex:1;min-width:0}
   .li1 .grow{flex:1 1 9ch}
   .row1{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.row1>*{flex:1 1 140px;min-width:0}
+  #p_log select,#p_log input[type=search]{min-height:44px}
   #p_log input[type=search]{min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card2);color:var(--txt);padding:0 12px}
   .li1{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:var(--fs-s)}.li1:last-child{border-bottom:0}
   .qrow{display:flex;justify-content:space-between;font-size:var(--fs-s);margin-top:6px}.bar{height:6px;border-radius:9px;background:var(--card2);overflow:hidden}.bar>i{display:block;height:100%;background:var(--acc)}
@@ -944,7 +945,6 @@ const KobdSim = SIM ? (function(){
     <div id="verRow"><span id="verNote"></span></div>
     <p class="note" style="margin:var(--gap) 0"><button type="button" id="logBack" class="sbtn">‹ Car</button></p>
     <div class="cols">
-      <section><h2>Application activity</h2><div id="actLog"></div></section>
       <section id="devMenu" style="display:none"></section>
       <section>
         <h2>Trip log</h2>
@@ -963,6 +963,7 @@ const KobdSim = SIM ? (function(){
     <p class="note"><label><input type="checkbox" id="phoneRec"> Record journeys with the phone (adapter optional)</label><br><small id="jrInfo">No journey yet.</small> <button id="jrEnd" type="button" hidden style="padding:10px 16px;min-width:0;min-height:44px">End journey</button><br><small>Uses location you already allowed, only while this app is open. The adapter adds engine and fuel measurements whenever it connects. Nothing is invented for the time it was not connected.</small></p>
     <p class="note"><label><input type="checkbox" id="autoConn"> Connect to my adapter automatically</label><br><small>Only the adapter you chose before; the chooser never opens by itself. Stopping manually pauses this until you tap Connect.</small></p>
     <p class="note">Plug in the iCar2 (press its button if the light is off), pair it in Android Bluetooth settings once (PIN 1234 or 0000), ignition on, then Connect. This app only reads: it cannot clear fault codes or change anything in the car. Set it up before you drive, don't touch it while driving.</p>
+    <div class="cols"><section><h2>Application activity</h2><div id="actLog"></div></section></div>
   </div>
 </main>
 
