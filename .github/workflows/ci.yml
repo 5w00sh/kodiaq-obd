@@ -1,0 +1,78 @@
+# CI for Kodiaq OBD: PUBLIC checks only. It never has the owner's private audit inputs (names, places, real points):
+# those exist only on the owner's machine, are never committed, never uploaded, and never available to this workflow.
+# A green run here is NOT release clearance. Clearance needs the local `python3 tools/regress.py --release` with the private
+# inputs loaded (VERIFIED) plus the physical acceptance. This workflow says so in every run summary.
+name: ci
+on:
+  pull_request:          # not pull_request_target: forks and branches get no secrets
+  push:
+    branches-ignore: [main]   # main is deployed by Pages; checks run on the PR/branch BEFORE it reaches main
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  public-checks:
+    name: public-checks (private audit NOT included)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with: { node-version: 22 }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: { python-version: '3.12' }
+      - name: Playwright (the gate runs a few browser tests itself)
+        run: python3 -m pip install playwright && python3 -m playwright install --with-deps chromium
+      - name: The private inputs are absent (so nothing can leak, and nothing is claimed)
+        run: |
+          for v in KODIAQ_PRIVATE_TERMS KODIAQ_PRIVATE_POINTS; do
+            if [ -n "$(printenv $v)" ]; then echo "::error::$v must not be set in CI"; exit 1; fi
+          done
+      - name: Node unit suites (no browser)
+        working-directory: tests
+        run: |
+          fail=0; n=0
+          for t in test_*.cjs; do n=$((n+1)); node "$t" >/dev/null 2>"/tmp/$t.err" || { fail=$((fail+1)); echo "::error::$t failed"; tail -5 "/tmp/$t.err"; }; done
+          echo "node suites: $n run, $fail failed"; [ "$fail" -eq 0 ]
+      - name: Release gate, public part (INCOMPLETE is expected here and is reported as such)
+        run: |
+          set +e
+          python3 tools/release_gate.py --base "origin/${{ github.base_ref || 'main' }}" > /tmp/gate.txt 2>&1; rc=$?
+          set -e
+          tail -25 /tmp/gate.txt
+          { echo "### Release gate (public part)"; echo '```'; grep -E "INCOMPLETE|FAIL|RELEASE GATE|passed," /tmp/gate.txt | cut -c1-200; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # exit 1 = a real failure. exit 2 = INCOMPLETE: acceptable ONLY if every INCOMPLETE line is one of the expected private/not-run items.
+          [ "$rc" -ne 1 ] || { echo "::error::release gate failed"; exit 1; }
+          if [ "$rc" -eq 2 ]; then
+            unexpected=$(grep '^INCOMPLETE' /tmp/gate.txt | grep -v -e 'private-points proximity' -e 'private terms' -e 'Imperial and Metric suites' || true)
+            [ -z "$unexpected" ] || { echo "::error::unexpected INCOMPLETE: $unexpected"; exit 1; }
+          fi
+      - name: What this run does and does not say
+        run: |
+          {
+            echo "### Not release clearance"
+            echo "- Private audit (owner's names, places and real journey points): **NOT RUN** here, by design. A zero-term audit is not a pass."
+            echo "- Full browser regression (77 suites): **NOT RUN** here. It is a local release gate."
+            echo "- Physical Pixel + Kodiaq acceptance: **NOT DONE**."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::CI covers the public checks only. This is not release clearance."
+  browser-smoke:
+    name: browser-smoke (headless Chromium)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: { python-version: '3.12' }
+      - run: python3 -m pip install playwright && python3 -m playwright install --with-deps chromium
+      - name: Smoke suites
+        working-directory: tests
+        run: |
+          for t in test_connect test_conn_sim test_demo test_driver_safety test_reporting test_dtc test_home test_floating_controls test_swipe test_onehand; do
+            echo "== $t"; python3 "$t.py" || { echo "::error::$t failed"; exit 1; }
+          done
