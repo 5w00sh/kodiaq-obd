@@ -636,6 +636,8 @@ const KobdSim = SIM ? (function(){
   .ht-edit button{width:48px;min-width:48px;height:48px}
   :is(#p_home,#p_style,#p_fuel,#p_roads,#p_car,#p_log) summary{min-height:48px;display:flex;align-items:center;cursor:pointer}
   nav button{min-height:48px}
+  .seg button[aria-pressed=true]{background:var(--acc);color:var(--onacc);border-color:transparent}
+  .seg button[aria-pressed=false]{background:var(--card2);color:var(--txt)}
   /* disclosure levels (Motorist / Insight / Engineer) */
   body[data-lvl=motorist] .ins,body[data-lvl=motorist] .eng,body[data-lvl=insight] .eng{display:none!important}
   body:not([data-lvl]) .ins,body:not([data-lvl]) .eng{display:none}
