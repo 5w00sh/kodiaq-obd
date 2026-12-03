@@ -77,7 +77,7 @@ for (vw, vh) in VPS:
         with app(home=True, viewport=vp, theme=theme, device_scale_factor=zoom, sim={"granted": False}, gps={"permission": "granted", "speed": 0}) as page:
             page.wait_for_function("typeof HomeUI_ !== 'undefined'")
             if fs != 1: page.add_style_tag(content=":root{--fscale:%s;--fs-xs:calc(11px*%s);--fs-s:calc(13px*%s);--fs-m:calc(15px*%s);--fs-l:calc(18px*%s);--fs-xl:calc(22px*%s)}" % ((fs,) * 6))
-            page.add_style_tag(content='*{animation:none!important;transition:none!important}')      # rendered-pixel checks must not catch a fade in progress
+            page.add_style_tag(content='*{animation:none!important;transition:none!important}#hLive,#backBtn,#navToast{visibility:hidden!important}')      # floating thumb-zone controls are checked by test_onehand.py; they would paint over a tile in an element screenshot      # rendered-pixel checks must not catch a fade in progress
             page.evaluate(SEED); page.evaluate(PSEUDO)
             tag = f"{vw}x{vh} zoom{int(zoom*100)} font{fs} {theme}"
             for lvl in ("motorist", "insight", "engineer"):

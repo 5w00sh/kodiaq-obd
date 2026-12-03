@@ -29,7 +29,7 @@ for (vw, vh) in [(360, 690), (412, 915), (915, 412), (1280, 800)]:
             vp = (round(vw / zoom), round(vh / zoom)); tag = f"{vw}x{vh} zoom{zoom * 100} {theme}"
             with app(home=True, viewport=vp, theme=theme, device_scale_factor=zoom, sim={"granted": False}, gps={"permission": "granted", "speed": 0}) as page:
                 page.wait_for_function("typeof HomeUI_ !== 'undefined'")
-                page.add_style_tag(content="*{animation:none!important;transition:none!important}")
+                page.add_style_tag(content="*{animation:none!important;transition:none!important}#hLive,#backBtn,#navToast{visibility:hidden!important}")
                 page.evaluate("""() => { const mk = (i, km, l, ph) => ({date: new Date(Date.UTC(2026, 10, 30 - i, 7, 45)).toISOString(), miles: km / 1.609344, km, litres: l == null ? 0 : km * l / 100, mpg: l == null ? null : 282.48 / l, lPer100: l, jid: 'jV' + i, jKm: km, stops: [], rr: null, end: null, jr: {distKm: km, durS: km * 80, obdS: ph ? 0 : km * 78, gpsS: km * 79, phoneOnly: ph, v: 1}});
                   localStorage.setItem('kobd_trips', JSON.stringify([mk(9, 23.9, 5.9), mk(8, 24.6, 5.6), mk(6, 11.3, null, true), mk(4, 24.2, 5.7)])); tripsCache = JSON.parse(localStorage.getItem('kobd_trips'));
                   localStorage.setItem('kobd_fuelLogMig', '1'); localStorage.setItem('kobd_fuelLog', JSON.stringify([{id: 'l1', t: '2026-11-22T10:10:00.000Z', litres: 46.2, price: 1.459, full: true, tKnown: true}])); }""")
