@@ -20,7 +20,12 @@ adb shell ls -t /sdcard/Download | head -3                                # find
 adb pull "/sdcard/Download/<that-file>.json" ~/kodiaq-private-backups/ && chmod 600 ~/kodiaq-private-backups/*.json
 python3 tools/make_private_points.py ~/kodiaq-private-backups/<that-file>.json    # prints COUNTS only
 ```
-Note: the review origin is plain http on localhost, so the service worker does not register there. Offline/PWA-install behaviour can only be tested on an https origin (section F).
+Secure context: Chrome treats `http://localhost` as a secure context, so HTTPS is NOT required for this test. The app itself only registers its service worker on https (or when `window.__KOBD_SW` is set), so the `physical` review build sets that flag (review copy only; production code is untouched). Check, from the PC, with the phone's Chrome open on the review page:
+```
+adb forward tcp:9222 localabstract:chrome_devtools_remote
+python3 ~/kodiaq-v680-review/pixel_check.py --cdp http://localhost:9222 --url http://localhost:8682/index.html
+```
+It reports isSecureContext, service worker state/scope/errors, cache contents against `sw.js` FILES, manifest and Chrome's installability errors. Add `--offline` to also reload the tab with the network emulated off. (`adb forward --remove tcp:9222` afterwards.)
 
 ## A. Navigation, one hand, display (parked)
 - [ ] Opens on Home; Live drive is one tap away. Five bottom buttons work.
@@ -53,7 +58,11 @@ Documented design: the page cannot record while closed or frozen. Reopening the 
 - [ ] Battery drain over 30 min phone-only (screen on): ____ %
 - [ ] Parked glance test on Live drive: speed and range readable in < 2 s.
 
-## F. Only after A–E pass on the review origin
-- [ ] Full backup of the REAL (production) app first. Then test the candidate on its https origin (offline: airplane mode after one load; PWA install; update toast).
+## F. Offline (verified on the Pixel; parked)
+- [ ] `pixel_check.py` (above) all PASS: secure context true, worker `activated`, scope = app root, every `sw.js` FILES entry cached, no installability errors.
+- [ ] Load the review page once online and let it finish. Android **airplane mode ON** (Wi-Fi and Bluetooth stay off for this step). Fully close and reopen the app from Chrome: Home loads; open Journeys, Fuel, Roads, Car, System activity; the trip map shows "Offline: route outline only"; no blank screens. Airplane mode OFF.
+- [ ] Same with `--offline` from the PC (emulated), for the record: PASS ____
+- [ ] Update path: nothing to test on the review origin; on the production origin after deployment the "Update available – tap to reload" toast appears and does not reload by itself.
+- [ ] Only after A–E pass: full backup of the REAL (production) app first; production is judged separately (see docs/DEPLOYMENT_RUNBOOK_V6.8.0.md).
 
 **Result:** all PASS on the real phone and adapter, plus the items in docs/SECURITY_BLOCKERS_V6.8.0.md closed by the owner, before any deployment decision.
