@@ -99,5 +99,5 @@ with app(mock=False) as page:
     page.evaluate("sessionStorage.setItem('kobd_simMode', '1')"); page.reload(); page.wait_for_timeout(500)
     page.evaluate("RR.put(5, 5000000, [{t: 5000000, n: 50, vRms: 1}])"); page.wait_for_timeout(500)
     names = dbs(page); check("kobd_sim_road" in names and "kobd_road" not in names, f"simulation writes to kobd_sim_road only ({names})")
-    page.click('nav button[data-p="log"]'); page.click("#simLeave"); page.wait_for_timeout(1500)
+    page.evaluate("openPane('log')"); page.click("#simLeave"); page.wait_for_timeout(1500)
     check("kobd_sim_road" not in dbs(page), "leaving simulation deletes the sim road database")

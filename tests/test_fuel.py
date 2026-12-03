@@ -123,7 +123,7 @@ with app() as page:
     txt = page.inner_text("#fillCard")
     check("about 39 L" in txt and "Litres from receipt" in page.get_attribute("#fillLit", "placeholder"), "prompt: " + " ".join(txt.split()))
     page.screenshot(path=str(OUT / "fuel-fillcard.png"))
-    page.click('nav button[data-p="drive"]')
+    page.evaluate("openPane('drive')")
     page.fill("#fillLit", "")
     page.click("#fillSave"); page.wait_for_timeout(200)
     check(page.is_visible("#fillCard") and ls(page, "fillPending") is not None, "Save with no litres does nothing")

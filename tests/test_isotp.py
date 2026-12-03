@@ -55,7 +55,7 @@ with app() as page:
     page.screenshot(path=str(OUT / "isotp-car-tab.png"))
     rep = page.evaluate("reportText(scans[scans.length-1])")
     check("AdBlue (DEF) level (experimental)" in rep and "raw 3f 80 2c 3a" in rep, "report lists the experimental readings with their raw bytes")
-    page.click('nav button[data-p="drive"]'); page.wait_for_timeout(800)
+    page.evaluate("openPane('drive')"); page.wait_for_timeout(800)
     # ---------- 4. engine already running ----------
     msg = "Connect before starting the engine for a battery reading"
     v = page.evaluate("scans[scans.length-1].verdict")

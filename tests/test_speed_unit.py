@@ -23,7 +23,7 @@ for units, want in (("imperial", "mph"), ("metric", "km/h")):
         for (w, h) in SIZES:
             floor = 96 if (w >= 800 and h >= 700) else 72
             with app(viewport=(w, h), mock=False, theme=theme) as page:
-                page.evaluate(f"Units.setMode('{units}')"); page.click('nav button[data-p="drive"]'); page.wait_for_timeout(150)
+                page.evaluate(f"Units.setMode('{units}')"); page.evaluate("openPane('drive')"); page.wait_for_timeout(150)
                 for big in (False, True):
                     page.evaluate(f"setBig({str(big).lower()})")
                     for kmh in (7, 45, 113, 160):

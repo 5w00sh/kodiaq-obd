@@ -7,7 +7,7 @@ OUT = pathlib.Path(__import__("os").environ.get("KOBD_OUT") or ROOT / "tests" / 
 OUT.mkdir(parents=True, exist_ok=True)
 
 @contextlib.contextmanager
-def app(viewport=(412, 915), mock=True, sim=None, splash=False, theme=None, gps=None, net=None, motion=None, **ctx):
+def app(viewport=(412, 915), home=False, mock=True, sim=None, splash=False, theme=None, gps=None, net=None, motion=None, **ctx):
     h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT))
     h.log_message = lambda *a, **k: None
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), h)
@@ -55,6 +55,8 @@ def app(viewport=(412, 915), mock=True, sim=None, splash=False, theme=None, gps=
         page.errors = errors
         page.net = netstate
         page.goto(f"http://127.0.0.1:{srv.server_port}/index.html")
+        if not home:   # v6.8.0: the app opens on Home; the existing suites exercise the live Drive screen, which Home opens. Home itself is tested by test_home.py (home=True).
+            page.wait_for_function("typeof openPane === 'function'"); page.evaluate("openPane('drive')")
         try:
             yield page
         finally:

@@ -89,6 +89,6 @@ for theme in ("night", "day"):
             page.evaluate("window.__forceHot = false; window.__forceFill = false")
             page.click("#btnBig")
             for tab in ("style", "car", "fuel", "log"):
-                page.click(f'nav button[data-p="{tab}"]'); page.wait_for_timeout(150)
+                page.evaluate(f"openPane('{tab}')"); page.wait_for_timeout(150)
                 if (w, h) == (412, 915): page.screenshot(path=str(OUT / f"{theme}-{tab}.png"))
             check(not page.errors, f"{theme} {w}x{h} no JS errors" + ("" if not page.errors else ": " + "; ".join(page.errors)))

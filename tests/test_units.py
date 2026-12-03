@@ -53,7 +53,7 @@ with app(mock=False) as page:
     page.click("#btnDemo"); page.wait_for_timeout(2500)
     leaks = {}
     for pane in ("drive", "style", "car", "fuel", "log"):
-        page.click(f'nav button[data-p="{pane}"]'); page.wait_for_timeout(300)
+        page.evaluate(f"openPane('{pane}')"); page.wait_for_timeout(300)
         txt = page.evaluate("id => document.getElementById('p_' + id).innerText", pane)
         m = IMPERIAL_LEAK.findall(txt)
         if m: leaks[pane] = sorted(set(x.lower() for x in m))
@@ -76,7 +76,7 @@ with app(mock=False) as page:
     page.evaluate("limitUi(30)"); check(page.inner_text("#limit .rnd") == "30", "imperial roundel unchanged (30)")
     page.click("#btnDemo"); page.wait_for_timeout(2500); leaks = {}
     for pane in ("drive", "style", "car", "fuel", "log"):
-        page.click(f'nav button[data-p="{pane}"]'); page.wait_for_timeout(300)
+        page.evaluate(f"openPane('{pane}')"); page.wait_for_timeout(300)
         m = METRIC_LEAK.findall(page.evaluate("id => document.getElementById('p_' + id).innerText", pane))
         if m: leaks[pane] = sorted(set(x.lower() for x in m))
     check(not leaks, f"imperial mode: no metric unit text in any pane {leaks}")

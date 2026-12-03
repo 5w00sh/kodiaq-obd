@@ -14,7 +14,7 @@ for w, h in VP:
     with app(viewport=(w, h), mock=False) as page:
         page.context.add_init_script(STANDALONE); page.reload(); page.wait_for_timeout(400)
         check(page.evaluate("matchMedia('(display-mode: standalone)').matches"), f"{w}x{h}: running as standalone (emulated)")
-        page.click('nav button[data-p="log"]'); page.wait_for_timeout(500)
+        page.evaluate("openPane('log')"); page.wait_for_timeout(500)
         v = page.evaluate("APP_VERSION"); n = page.evaluate("""() => { const r = document.getElementById('verNote').getBoundingClientRect(), nav = document.querySelector('nav').getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect();
             return {txt: document.getElementById('verNote').textContent, top: r.top, bottom: r.bottom, navTop: nav.top, mainTop: m.top, w: r.width, vis: r.width > 0 && r.height > 0}; }""")
         check(n["txt"] == "Kodiaq OBD v" + v and n["vis"], f"{w}x{h}: version text visible: '{n['txt']}'")

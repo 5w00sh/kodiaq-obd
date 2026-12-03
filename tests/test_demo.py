@@ -8,7 +8,7 @@ with app(mock=False) as page:
     check(page.inner_text("#t_speed .val").strip() not in ("", "–"), "speed tile has a value")
     page.screenshot(path=str(OUT / "demo-drive.png"))
     for tab in ("style", "car", "fuel", "log"):
-        page.click(f'nav button[data-p="{tab}"]'); page.wait_for_timeout(400)
+        page.evaluate(f"openPane('{tab}')"); page.wait_for_timeout(400)
         page.screenshot(path=str(OUT / f"demo-{tab}.png"))
     page.click("#btnStop")
     page.wait_for_timeout(300)

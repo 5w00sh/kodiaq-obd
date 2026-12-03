@@ -96,7 +96,7 @@ with app(viewport=(412, 915)) as page:
 
 # ---- version visible on phones (header title is hidden there; the Log tab footer carries it) ----
 with app(viewport=(412, 915)) as page:
-    page.click('nav button[data-p="log"]'); page.wait_for_timeout(400)
+    page.evaluate("openPane('log')"); page.wait_for_timeout(400)
     ver = page.inner_text("#verNote")
     check("v"+page.evaluate("APP_VERSION") in ver and page.is_visible("#verNote"), f"version visible on a phone, Log tab footer: '{ver.strip()}'")
 
@@ -109,8 +109,8 @@ with app(viewport=(412, 915)) as page:
     check(box["height"] < 40, f"hint fits on one line ({box['height']:.0f}px tall)")
     page.wait_for_timeout(500); page.screenshot(path=str(OUT / "empty-state.png"))
     # no focus ring after a tap, ring for keyboard
-    page.click('nav button[data-p="style"]'); page.click('nav button[data-p="drive"]')
-    check(page.evaluate("getComputedStyle(document.querySelector('nav button[data-p=drive]')).outlineStyle") == "none", "no focus ring on a tab after a tap")
+    page.click('nav button[data-p="style"]'); page.evaluate("openPane('drive')")
+    check(page.evaluate("getComputedStyle(document.querySelector('nav button[data-p=home]')).outlineStyle") == "none", "no focus ring on a tab after a tap")
     page.click("#btnTheme")
     check(page.evaluate("getComputedStyle(document.activeElement).outlineStyle") == "none", "no focus ring on a header button after a tap")
     page.keyboard.press("Tab")

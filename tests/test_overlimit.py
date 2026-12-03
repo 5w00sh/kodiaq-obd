@@ -43,7 +43,7 @@ def drive(page, kmh, gps_acc=None):
 with app(gps={"permission": "granted"}, net={"overpass": overpass_fixture(), "weather": WEATHER}) as page:
     page.evaluate("localStorage.setItem('kobd_overTol', '\"p2\"'); tolUi(); __mock.cruise = 40; __mock.gps.speed = 6")
     connect(page); wait(page, "document.querySelector('#limit .rnd').textContent === '" + ("48" if __import__("os").environ.get("KOBD_UNITS") == "metric" else "30") + "'", 30000)      # a 30 mph OSM limit reads 48 on a metric roundel
-    page.click('nav button[data-p="drive"]'); page.wait_for_timeout(300)
+    page.evaluate("openPane('drive')"); page.wait_for_timeout(300)
     drive(page, 40)                                                      # 24.9 mph: under
     page.wait_for_timeout(2500); check(cls(page) == [False, False], "24.9 mph in a 30: no highlight")
     drive(page, 51)                                                      # 31.7 mph: amber band

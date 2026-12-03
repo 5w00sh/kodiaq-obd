@@ -23,6 +23,7 @@ NODE="$(command -v node || python3 -c 'import playwright,os;print(os.path.join(o
 "$NODE" test_gateway.cjs
 "$NODE" test_connection.cjs
 "$NODE" test_journey.cjs
+"$NODE" test_status_dashboard.cjs
 python3 test_privacy_rules.py
 python3 test_regress_exit.py
 python3 test_demo.py
@@ -36,6 +37,7 @@ python3 test_driver_safety.py
 python3 test_conn_sim.py
 python3 test_journey_app.py
 python3 test_journey_units.py
+python3 test_home.py
 python3 test_readability.py
 python3 test_v604.py
 python3 test_isotp.py

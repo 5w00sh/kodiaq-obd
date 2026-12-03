@@ -25,7 +25,7 @@ with app(viewport=(412, 915), mock=False) as page:
     page.reload(); page.wait_for_timeout(400)
     # ---------- hidden dev menu ----------
     check(not page.is_visible("#devMenu") and page.evaluate("KobdSim") is None and not page.is_visible("#simBar"), "normal mode: no dev menu, no simulator, no banner")
-    page.click('nav button[data-p="log"]')
+    page.evaluate("openPane('log')")
     for _ in range(4): page.click("#verNote")
     check(not page.is_visible("#devMenu"), "4 taps on the version: still hidden")
     page.click("#verNote"); page.wait_for_timeout(300)
@@ -37,10 +37,10 @@ with app(viewport=(412, 915), mock=False) as page:
     page.screenshot(path=str(OUT / "sim-banner.png"))
     check(page.is_visible("#devMenu") and page.is_visible("#simScen"), "simulator controls visible (Log tab)")
     check(page.evaluate("typeof KobdSim.scenarios") == "object" and len(page.evaluate("Object.keys(KobdSim.scenarios)")) == 9, "9 scenarios listed")
-    page.click('nav button[data-p="log"]'); page.screenshot(path=str(OUT / "sim-devmenu.png"))
+    page.evaluate("openPane('log')"); page.screenshot(path=str(OUT / "sim-devmenu.png"))
     check(page.evaluate("tripsCache.length") == 0 and page.evaluate("store.get('fuelLast', null)") is None, "sim starts with its own empty storage (real trips/fuel level not visible)")
 
-    page.click('nav button[data-p="drive"]'); page.wait_for_timeout(400)
+    page.evaluate("openPane('drive')"); page.wait_for_timeout(400)
     # --- 1. cold-start school run ---
     go(page, "school", 60, TRIP_MERGE_MS=60000)
     wait(page, "latest.coolant != null && latest.coolant > 25 && latest.coolant < 60", 20000)
@@ -142,7 +142,7 @@ with app(viewport=(412, 915), mock=False) as page:
     check(real_snapshot(page) == before, "after the replay: REAL storage still untouched")
     check(not page.errors, "no JS errors during replay")
     # ---------- leave ----------
-    page.click('nav button[data-p="log"]'); page.click("#simLeave"); page.wait_for_timeout(800)
+    page.evaluate("openPane('log')"); page.click("#simLeave"); page.wait_for_timeout(800)
     check(page.evaluate("SIM") is False and not page.is_visible("#simBar"), "leaving simulation: back to the real app, banner gone")
     check(page.evaluate("Object.keys(localStorage).filter(k => k.startsWith('kobd_sim_')).length") == 0 and page.evaluate("sessionStorage.getItem('kobd_simMode')") is None, "every kobd_sim_ key deleted, simulation flag cleared")
     check(real_snapshot(page) == before and page.evaluate("tripsCache.length") == 1, "real trips / learning exactly as before the simulation")

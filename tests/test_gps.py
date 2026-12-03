@@ -46,7 +46,7 @@ with app(gps={"permission": "prompt", "promptAnswer": "allow"}, net={"overpass":
     check("GPS signal lost" in page.inner_text("#gpsInfo"), "dropout: quiet 'GPS signal lost' note")
     sp = page.inner_text("#t_gspd .val").strip()
     check(page.inner_text("#status").strip().startswith("Connected"), "dropout: OBD still connected")
-    page.click('nav button[data-p="drive"]'); page.wait_for_timeout(400)
+    page.evaluate("openPane('drive')"); page.wait_for_timeout(400)
     check(page.inner_text("#t_speed .val").split()[0].isdigit(), "dropout: Drive speed still live from OBD")
     check(not page.errors, "dropout: no JS errors " + "; ".join(page.errors))
     page.screenshot(path=str(OUT / "gps-dropout.png"))

@@ -25,7 +25,7 @@ with app() as page:
     check(page.inner_text("#status").strip() == "Adapter asleep", "header status says Adapter asleep")
     page.click('nav button[data-p="fuel"]')
     check(page.is_visible("#asleep"), "message stays visible on other tabs")
-    page.click('nav button[data-p="drive"]'); page.wait_for_timeout(500)   # let the tab fade-in finish
+    page.evaluate("openPane('drive')"); page.wait_for_timeout(500)   # let the tab fade-in finish
     page.screenshot(path=str(OUT / "connect-asleep.png"))
     check(page.evaluate("document.getElementById('status').scrollWidth <= document.getElementById('status').clientWidth"), "header status text not truncated")
     page.click("#asleep"); page.wait_for_timeout(100)

@@ -18,7 +18,7 @@ def upload(page, text): page.set_input_files('#roads-csv', {"name": "synthetic.c
 with app(mock=False, net={"overpass": None}) as page:
     page.on("dialog", lambda d: d.accept()); dialogs = []; page.on("dialog", lambda d: dialogs.append(d.message))
     # ---- disclosure ----
-    page.click('nav button[data-p="log"]'); page.evaluate("document.getElementById('privacyInfo').open = true"); txt = page.inner_text("#privacyBody")
+    page.evaluate("openPane('log')"); page.evaluate("document.getElementById('privacyInfo').open = true"); txt = page.inner_text("#privacyBody")
     hosts = page.evaluate("RoadPrivacy.SERVICES.map(s => s.host)")
     check(all(h in txt for h in hosts), f"the Privacy disclosure names every external service ({len(hosts)} hosts) and what each receives")
     check("no analytics" in txt.lower() and "stay on this device" in txt.lower() and "rounded" in txt.lower(), "it states: data stays on the device, no analytics, rounded locations")

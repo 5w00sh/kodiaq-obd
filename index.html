@@ -536,6 +536,53 @@ const KobdSim = SIM ? (function(){
   pre{margin:0;max-height:50vh;overflow:auto;font-size:var(--fs-xs);color:var(--mut);white-space:pre-wrap}
   .note{color:var(--mut);font-size:var(--fs-s);line-height:1.5}
   .warnbox{background:var(--warnBg);border:1px solid var(--warn);color:var(--warnTxt);border-radius:var(--r-s);padding:12px;font-size:var(--fs-s);margin-bottom:var(--gap);display:none}
+
+  /* ---- Home (v6.8.0): dashboard and status strip. Same theme variables as the rest of the app; no hard-coded colours. ---- */
+  #p_home{--hrow:112px}
+  .hs{background:var(--card);border:1px solid var(--line);border-radius:var(--r);margin:0 0 var(--gap);overflow:hidden}
+  .hs-main{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-radius:0;padding:12px 14px;min-height:52px;font-size:var(--fs-m);font-weight:600;color:var(--txt);box-shadow:none}
+  .sv{display:inline-grid;place-items:center;width:20px;height:20px;flex:none;font-size:12px;font-weight:800;line-height:1;color:var(--onacc)}
+  .sv.ok{background:var(--ok);border-radius:50%}.sv.info{background:var(--acc);border-radius:50%}
+  .sv.attn{background:var(--warn);clip-path:polygon(50% 0,100% 92%,0 92%);padding-top:6px;font-size:10px}
+  .sv.fault{background:var(--bad);border-radius:4px}
+  .sv.unknown{background:none;border:2px dashed var(--mut);color:var(--mut);border-radius:50%}
+  .svw{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .tg{font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;border:1px solid var(--line);border-radius:99px;padding:2px 8px;color:var(--mut);white-space:nowrap}
+  .tg.sim{color:var(--warn);border-color:var(--warn)}
+  .chev{color:var(--mut)}
+  .hs-panel{border-top:1px solid var(--line);padding:4px 8px 8px}
+  .hs-r{border-bottom:1px solid var(--line)}.hs-r:last-of-type{border-bottom:0}
+  .hs-rb{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-radius:0;box-shadow:none;padding:10px 6px;min-height:48px;font-size:var(--fs-s);color:var(--txt)}
+  .nm{font-size:var(--fs-xs);letter-spacing:.1em;text-transform:uppercase;color:var(--mut);font-weight:700}
+  .hs-d{display:grid;grid-template-columns:84px 1fr;gap:4px 10px;margin:2px 6px 8px 36px;font-size:var(--fs-s);color:var(--txt)}.hs-d dt{font-size:var(--fs-xs);letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:700}.hs-d dd{margin:0}
+  .hs-ev{margin:0 6px 8px 36px;font-size:var(--fs-s);padding:6px 12px;min-height:36px}
+  .evb{margin:0 6px 10px 36px;padding:10px;border-radius:var(--r-s);background:var(--bg);border:1px solid var(--line);font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word;color:var(--mut)}
+  .hbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 var(--gap)}
+  .hbar .seg button{min-height:36px;padding:0 12px}
+  .sbtn{border:1px solid var(--line);background:var(--card2);color:var(--txt);border-radius:12px;padding:0 14px;min-height:40px;font-size:var(--fs-s);font-weight:600;box-shadow:none}
+  .sbtn.on{background:var(--acc);color:var(--onacc);border-color:transparent}
+  .hadd{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 var(--gap);padding:10px;border:1px dashed var(--line);border-radius:var(--r-s)}
+  .hgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:var(--hrow);gap:var(--gap);grid-auto-flow:dense}
+  @media (min-width:700px){ .hgrid{grid-template-columns:repeat(4,minmax(0,1fr));--hrow:124px} }
+  @media (min-width:1100px){ .hgrid{grid-template-columns:repeat(6,minmax(0,1fr))} }
+  .ht{position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;box-shadow:var(--shadow),var(--glow);cursor:pointer;text-align:left}
+  .ht.sz-s{grid-column:span 1}.ht.sz-m{grid-column:span 2}.ht.sz-l{grid-column:span 2;grid-row:span 2}.ht.sz-w{grid-column:1/-1;grid-row:span 2}
+  .ht-h{display:flex;justify-content:space-between;gap:6px;margin-bottom:6px;font-size:var(--fs-xs);letter-spacing:.13em;text-transform:uppercase;color:var(--mut);font-weight:700}
+  .ht-b{flex:1;min-height:0;overflow:hidden}
+  .ht .big{font-size:38px;font-weight:300;letter-spacing:-.03em;line-height:1.05}.ht .big small{font-size:.42em;color:var(--mut);font-weight:500;margin-left:5px;letter-spacing:0}
+  .ht .mid{font-size:var(--fs-l);font-weight:600;line-height:1.25}.ht .unk{color:var(--mut)}
+  .ht .cap{font-size:var(--fs-s);color:var(--mut);line-height:1.35;margin-top:3px}
+  .srow1{display:flex;gap:10px;align-items:flex-start;padding:4px 0;font-size:var(--fs-s)}.grow{flex:1;min-width:0}
+  .li1{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:var(--fs-s)}.li1:last-child{border-bottom:0}
+  .qrow{display:flex;justify-content:space-between;font-size:var(--fs-s);margin-top:6px}.bar{height:6px;border-radius:9px;background:var(--card2);overflow:hidden}.bar>i{display:block;height:100%;background:var(--acc)}
+  .ht-edit{display:none;position:absolute;right:8px;top:8px;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px;z-index:2}
+  .editing .ht-edit{display:flex}.editing .ht{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;outline:1.5px dashed var(--line);outline-offset:-1px}.editing .ht-b{opacity:.5;pointer-events:none}
+  .ht-edit button{width:44px;min-width:44px;height:44px;padding:0;border-radius:9px;background:none;border:0;color:var(--txt);box-shadow:none}
+  .ht.drag{z-index:20;cursor:grabbing;border-color:var(--acc);transition:none}
+  .hfoot{margin-top:var(--gap);font-size:var(--fs-s);color:var(--mut)}
+  /* disclosure levels (Motorist / Insight / Engineer) */
+  body[data-lvl=motorist] .ins,body[data-lvl=motorist] .eng,body[data-lvl=insight] .eng{display:none!important}
+  body:not([data-lvl]) .ins,body:not([data-lvl]) .eng{display:none}
   @media (min-width:700px){ :root{--gap:12px;--hdr:66px;--nav:68px;--fs-m:16px;--fs-s:14px} h1{font-size:var(--fs-xl)} nav button{font-size:var(--fs-m)} }
   @media (orientation:landscape) and (max-height:500px){ :root{--hdr:48px;--nav:46px;--gap:8px} h1{font-size:var(--fs-m)} nav button{font-size:var(--fs-s)} header button{padding:6px 12px} #btnTheme{width:36px;height:36px} .tile{padding:6px 12px} }
   @media (max-width:520px){ h1{display:none} }   /* phones: the status line matters more than the wordmark */
@@ -662,7 +709,9 @@ const KobdSim = SIM ? (function(){
     <div id="mapInfo" role="status"></div>
   </div>
   <!-- DRIVE -->
-  <div class="pane sel" id="p_drive">
+  <div class="pane sel" id="p_home" aria-label="Home"></div>
+  <!-- LIVE DRIVE (opened from Home; Connect/Demo open it automatically) -->
+  <div class="pane" id="p_drive">
     <div id="regen"></div>
     <div id="fillCard" role="status"><span id="fillTxt"></span><input id="fillLit" type="text" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="7" placeholder="Litres from receipt?" aria-label="Litres from receipt"><button class="pri" id="fillSave">Save</button><button id="fillSkip">Skip</button><span id="fillMsg" class="fillmsg" role="alert" hidden></span></div>
     <div id="emptyHint">Ignition on → Connect · or tap Demo</div>
@@ -720,6 +769,7 @@ const KobdSim = SIM ? (function(){
 
   <!-- CAR -->
   <div class="pane" id="p_car">
+    <p class="note" style="margin:0 0 var(--gap)"><button type="button" id="goLog" class="sbtn">System activity and diagnostics ›</button> <small>Adapter log, health scan, backup, simulator and settings.</small></p>
     <div class="warnbox" id="nosupport">
       This browser can't reach Bluetooth serial devices. Open this page in <b>Chrome</b>, served over <b>https://</b>. Demo mode still works.
     </div>
@@ -851,6 +901,7 @@ const KobdSim = SIM ? (function(){
   <div class="pane" id="p_roads"></div>
   <div class="pane" id="p_log">
     <div id="verRow"><span id="verNote"></span></div>
+    <p class="note" style="margin:var(--gap) 0"><button type="button" id="logBack" class="sbtn">‹ Car</button></p>
     <div class="cols">
       <section id="devMenu" style="display:none"></section>
       <section>
@@ -874,18 +925,20 @@ const KobdSim = SIM ? (function(){
 </main>
 
 <nav>
-  <button data-p="drive" class="sel">Drive</button>
-  <button data-p="style">Style</button>
-  <button data-p="car">Car</button>
+  <button data-p="home" class="sel">Home</button>
+  <button data-p="style">Journeys</button>
   <button data-p="fuel">Fuel</button>
   <button data-p="roads">Roads</button>
-  <button data-p="log">Log</button>
+  <button data-p="car">Car</button>
 </nav>
 
 <script src="road/privacy.js"></script>
 <script src="road/gateway.js"></script>
 <script src="road/connection.js"></script>
 <script src="road/journey.js"></script>
+<script src="road/status.js"></script>
+<script src="road/homelayout.js"></script>
+<script src="road/home.js"></script>
 <script src="road/storage.js"></script>
 <script src="road/units.js"></script>
 <script src="road/fuel.js"></script>
@@ -913,6 +966,7 @@ function log(s){ const p=$('log'); p.textContent += s + '\n'; if (p.textContent.
 function setStatus(txt, state){ $('status').textContent = txt; $('dot').className = 'dot ' + (state||''); }
 function ui(connected){
   document.body.classList.toggle('live', connected);
+  if (connected && typeof openPane === 'function' && $('p_home') && $('p_home').classList.contains('sel')) openPane('drive');
   if (connected) for (const id in STALE) setStale(id, false);
   $('btnConnect').disabled = connected; $('btnDemo').disabled = connected;
   $('btnStop').disabled = !connected;
@@ -1667,7 +1721,7 @@ async function loop(){
 // =====================================================================
 // HEALTH SCAN + LEARNING MODE
 // =====================================================================
-const APP_VERSION = '6.7.5-dev.3';
+const APP_VERSION = '6.8.0-dev.1';
 // confident decoders for standard mode-01 PIDs (anything else is stored as raw hex)
 const DEC = {
   '04':['Engine load','%',b=>b[0]*100/255], '05':['Coolant','°C',b=>tempC(b[0])], '0B':['Intake manifold pressure','kPa',b=>b[0]],
@@ -2964,20 +3018,58 @@ const MapUI = (function(){
   const show = ()=>{ dm.style.display = unlocked() ? '' : 'none'; };
   let taps = [];
   function tap(){ const n = realNow(); taps = taps.filter(t=>n-t < 4000); taps.push(n);
-    if (taps.length >= 5 && !unlocked()){ try{ sessionStorage.setItem('kobd_dev','1'); }catch{} show(); document.querySelector('nav button[data-p="log"]').click(); setStatusHint('Developer menu unlocked'); } }
+    if (taps.length >= 5 && !unlocked()){ try{ sessionStorage.setItem('kobd_dev','1'); }catch{} show(); openPane('log'); setStatusHint('Developer menu unlocked'); } }
   for (const id of ['ver','verRow']) $(id).addEventListener('click', tap);       // a tap on the version text bubbles up to the row: counted once
   show();
 })();
 
-// ---------- tabs ----------
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+
+// ---------- Home (v6.8.0 milestone 1): every figure is read from records or live state the app already has ----------
+function opSnapshot(){
+  const js = JR.live(), cs = Conn.state, pf = Conn.prefs, fx = G.fix;
+  return {serial: cs !== 'unsupported', conn: cs, connReason: Conn.reason, canAuto: !!(pf.enabled && !pf.manualOff && pf.granted), attempt: Conn.counts.autoAttempts, ecu: Conn.ecuState(), demo: !!demo, sim: !!SIM,
+    gps: G.state, gpsAcc: fx && fx.acc != null ? fx.acc : null, journey: {active: !!js, phone: !!js && (js.gpsSeconds || 0) > 0}, phoneRec: jrPhoneOn,
+    persist: JR.health.persist, pending: JR.pendingCount, persistError: JR.health.lastError};
+}
+const hFmt = {
+  dist: km => { const v = Units.distance(km); return v < 10 ? v.toFixed(1) : String(Math.round(v)); }, distUnit: () => dLab(),
+  eco: l => UM() ? l.toFixed(1) : (Units.LKM_TO_MPG / l).toFixed(1), ecoUnit: () => eLab(),
+  dur: sec => { const m = Math.round(sec / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); },
+  date: d => new Date(d).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) + ' ' + new Date(d).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}),
+  time: () => new Date().toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', second: '2-digit'}),
+};
+const HomeUI_ = HomeUI.create({root: $('p_home'), Dashboard: HomeLayout, OpStatus, store, deps: {
+  fmt: hFmt, tripKm: t => tKm(t), snapshot: opSnapshot,
+  level: () => store.get('lvl', 'motorist'), setLevel: v => { store.set('lvl', v); document.body.dataset.lvl = v; },
+  open: p => openPane(p),
+  liveJourney: () => { const j = JR.live(); return j ? {distKm: j.distKm, durationS: j.durationS, phoneOnly: j.phoneOnly} : null; },
+  lastJourney: () => store.get('trips', []).slice(-1)[0] || null,
+  recentJourneys: n => store.get('trips', []).slice(-n).reverse().map(t => ({...t, l100: tL100(t), phoneOnly: !!(t.jr && t.jr.phoneOnly)})),
+  economy: () => { const r = store.get('trips', []).slice(-10), f = r.filter(t => tL100(t) != null && tKm(t) > 0), km = f.reduce((a, t) => a + tKm(t), 0);
+    return {n: f.length, total: r.length, l100: km ? f.reduce((a, t) => a + tL100(t) * tKm(t), 0) / km : null}; },
+  lastFill: () => { const l = FuelLedger.sorted(ledger()), e = l.at(-1); return e ? {t: e.t, litres: (+e.litres).toFixed(1), price: e.price != null ? '£' + (+e.price).toFixed(3) : null, count: l.length} : null; },
+  quality: () => { const t = store.get('trips', []).filter(x => x.jr && x.jr.durS > 0).at(-1); return t ? {obd: t.jr.obdS / t.jr.durS * 100, gps: t.jr.gpsS / t.jr.durS * 100, obdS: Math.round(t.jr.obdS), gpsS: Math.round(t.jr.gpsS), durS: Math.round(t.jr.durS)} : null; },
+  roadInfo: () => { const on = store.get('roadMap', false), n = store.get('trips', []).filter(t => t.rr).length;
+    return on || n ? {title: n + ' recorded drive' + (n === 1 ? '' : 's'), text: on ? 'Road mapping is on. Open Roads for surfaces and reports.' : 'Road mapping is off. Open Roads to review what was recorded.'} : {title: 'Road mapping is off', text: 'Turn it on in Car to record road surface while you drive.'}; },
+}});
+document.body.dataset.lvl = store.get('lvl', 'motorist');
+setInterval(() => { try{ if ($('p_home').classList.contains('sel')) HomeUI_.tick(); else HomeUI_.track(); }catch(e){} }, 1000);
+
+// ---------- destinations (v6.8.0): Home, Journeys, Fuel, Roads, Car. Live drive and System activity are reached from Home and Car ----------
+var PANE_NAV = {home:'home', drive:'home', style:'style', fuel:'fuel', roads:'roads', car:'car', log:'car'};
+function openPane(p, boot){
+  if (!PANE_NAV[p]) p = 'home';
   if (typeof MapUI !== 'undefined') MapUI.close();
-  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('sel', x===b));
-  document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('sel', p.id==='p_'+b.dataset.p));
-  if (b.dataset.p==='style') renderLearned();
-  if (b.dataset.p==='roads') RoadDashboard.open();
-  try{ localStorage.setItem('kobd_tab', b.dataset.p); }catch{}
-});
+  const nb = PANE_NAV[p];
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('sel', x.dataset.p===nb));
+  document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('sel', x.id==='p_'+p));
+  if (p==='style') renderLearned();
+  if (p==='roads') RoadDashboard.open();
+  if (p==='home') HomeUI_.render();
+  if (!boot) try{ localStorage.setItem('kobd_tab', p); }catch{}      // a restore at start-up is not a choice: nothing new is stored until the user navigates
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>openPane(b.dataset.p));
+$('goLog').onclick = () => openPane('log'); $('logBack').onclick = () => openPane('car');
 // ---- units: one re-render path for every display (v6.6.0) ----
 function applyUnitLabels(){
   const set = (id, txt) => { const u = $(id) && $(id).querySelector('.unit'); if (u) u.textContent = txt; };
@@ -2999,7 +3091,7 @@ applyUnitLabels(); unitNotes();
 (function privacyDisclosure(){ const b = $('privacyBody'); if (!b) return; const esc = t => String(t).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
   b.innerHTML = '<p>' + esc(RoadPrivacy.NOTE) + '</p><p><b>Contacted automatically (only while you use the feature):</b></p>' + RoadPrivacy.SERVICES.filter(s => s.kind === 'automatic').map(s => '<p><b>' + esc(s.name) + '</b> (' + esc(s.host) + '): ' + esc(s.receives) + ' ' + esc(s.when) + '</p>').join('') + '<p><b>Contacted only when you open a link:</b> ' + RoadPrivacy.SERVICES.filter(s => s.kind === 'you-open').map(s => esc(s.host)).join(', ') + '.</p>'; })();
 renderIdle();                                                         // first paint: nothing live yet, last trip / last known figures
-try{ const t = localStorage.getItem('kobd_tab'); if (t) document.querySelector(`nav button[data-p="${t}"]`)?.click(); }catch{}
+try{ const t = localStorage.getItem('kobd_tab'); if (t && PANE_NAV[t] && t !== 'home') openPane(t, true); else openPane('home', true); }catch{ openPane('home', true); }
 </script>
 </body>
 </html>

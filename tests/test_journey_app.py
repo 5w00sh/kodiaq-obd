@@ -184,7 +184,7 @@ kill_run("stationary, engine running, adapter connected", False)
 with app(sim={"granted": False}, gps={"permission": "granted", "speed": 15}, viewport=(412, 915)) as page:
     page.evaluate("JR.cfg.minS = 5; JR.cfg.flushMs = 2000"); wait(page, "JR.active", 20000); page.wait_for_timeout(5000)
     check(not page.is_visible("#jrEnd"), "the control is not visible on the Drive screen (it lives on the Log screen)")
-    page.click('nav button[data-p="log"]'); page.wait_for_timeout(400)
+    page.evaluate("openPane('log')"); page.wait_for_timeout(400)
     check(page.is_visible("#jrEnd"), "on the Log screen the End journey control is visible while a journey is recording")
     box = page.locator("#jrEnd").bounding_box(); check(box and box["height"] >= 44 and box["width"] >= 44, f"touch target is at least 44 px: {box['width']:.0f} x {box['height']:.0f}")
     check("Recording a journey" in page.inner_text("#jrInfo"), "the status line next to it says what is being recorded: " + page.inner_text("#jrInfo"))
