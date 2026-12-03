@@ -559,7 +559,6 @@ const KobdSim = SIM ? (function(){
   .hs-main .grow,.hs-rb .grow{min-width:0;text-align:left}
   .hbar .seg{display:flex;flex-wrap:wrap;max-width:100%}.hbar .seg button{min-width:0;flex:1 1 auto;padding:0 10px}
   .hbar .sbtn{flex:0 1 auto}
-  @media (max-width:320px){ .hs-d{grid-template-columns:minmax(0,1fr);gap:0;margin-left:8px;margin-right:8px} .hs-d dd{margin-bottom:6px} .hs-ev,.evb{margin-left:8px;margin-right:8px} }
   .hs-panel{border-top:1px solid var(--line);padding:4px 8px 8px}
   .hs-r{border-bottom:1px solid var(--line)}.hs-r:last-of-type{border-bottom:0}
   .hs-rb{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-radius:0;box-shadow:none;padding:10px 6px;min-height:48px;font-size:var(--fs-s);color:var(--txt)}
@@ -604,6 +603,7 @@ const KobdSim = SIM ? (function(){
   #p_home .ht-h{color:var(--mut)}#p_home .ht .big{color:var(--txt)}
   #p_home .hs{border-color:color-mix(in srgb,var(--acc) 28%,var(--line))}
   #p_home .bar>i{background:linear-gradient(90deg,var(--acc),var(--amber))}
+  @media (max-width:320px){ .hs-d{grid-template-columns:minmax(0,1fr);gap:0;margin-left:8px;margin-right:8px} .hs-d dd{margin-bottom:6px} .hs-ev,.evb{margin-left:8px;margin-right:8px} }
   /* disclosure levels (Motorist / Insight / Engineer) */
   body[data-lvl=motorist] .ins,body[data-lvl=motorist] .eng,body[data-lvl=insight] .eng{display:none!important}
   body:not([data-lvl]) .ins,body:not([data-lvl]) .eng{display:none}

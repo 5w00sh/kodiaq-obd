@@ -41,6 +41,25 @@ def ink_clipped(png, sc=1):
             bad += far(px[d, y]) + far(px[w - 1 - d, y])
     return bad
 
+
+def sliced_ring(page, sel, sc, vh):
+    """Rendered-pixel check for an element taller than the browser's screenshot limit: scroll through it in viewport-sized slices (header and navigation hidden so they cannot
+    paint over it) and test the left and right padding rings of every visible row. Top and bottom rings are covered by the geometry check."""
+    page.add_style_tag(content="header,nav{visibility:hidden!important}"); page.wait_for_timeout(80); bad = 0
+    el = page.query_selector(sel); H = el.bounding_box()["height"]; step = max(200, vh - 200); pos = 0
+    while True:
+        page.evaluate("p => { document.getElementById('p_home').scrollTop = p }", pos); page.wait_for_timeout(60)
+        bb = el.bounding_box(); im = Image.open(io.BytesIO(page.screenshot())).convert("RGB"); w, h = im.size; px = im.load()
+        x0, x1 = int(bb["x"] * sc), int((bb["x"] + bb["width"]) * sc); ya, yb = max(0, int(bb["y"] * sc) + int(18 * sc)), min(h, int((bb["y"] + bb["height"]) * sc) - int(18 * sc))
+        if yb > ya:
+            bg = px[x0 + int(4.5 * sc), (ya + yb) // 2]; far = lambda c: sum(abs(c[i] - bg[i]) for i in range(3)) > 120
+            for y in range(ya, yb):
+                if sum(1 for x in range(x0 + int(8 * sc), x1 - int(8 * sc), 2) if far(px[x, y])) > 0.9 * ((x1 - x0 - 16 * sc) / 2): continue          # a divider rule, not text
+                for d in (int(3.5 * sc), int(4.5 * sc), int(5.5 * sc)): bad += far(px[x0 + d, y]) + far(px[x1 - 1 - d, y])
+        if pos + vh >= H + 220: break
+        pos += step
+    return bad
+
 PSEUDO = """() => { const pl = t => String(t).split(' ').map(w => w.length > 5 ? w + 'ungsmäßig' : w).join(' ') + ' ····';
   for (const c of Object.values(OpStatus.CAT)) for (const k of ['msg', 'reason', 'impact', 'recovery', 'action']) { const f = c[k]; if (f == null || f.__pl) continue; const g = typeof f === 'function' ? (p => pl(f(p))) : pl(f); if (typeof g === 'function') g.__pl = 1; c[k] = g; } }"""
 SEED = """() => { const mk = (i, km, l, ph) => ({date: new Date(Date.UTC(2026, 10, 30 - i, 7, 45)).toISOString(), miles: km / 1.609344, km, litres: l == null ? 0 : km * l / 100, mpg: l == null ? null : 282.48 / l, lPer100: l, jid: 'jL' + i, jKm: km, stops: [], rr: null, end: null,
@@ -74,13 +93,17 @@ for (vw, vh) in VPS:
                     if not ok: fails += 1
                     check(ok, f"{tag} {lvl}/{variant}: no clipped, overlapping or overflowing text{'' if ok else ' -> ' + json.dumps(probs[:4])}")
                     if variant in ("closed", "panel"):
-                        bad = []; page.set_viewport_size({'width': vp[0], 'height': 4000}); need = page.evaluate("document.getElementById('p_home').scrollHeight") + 400; page.set_viewport_size({'width': vp[0], 'height': min(int(15000 / zoom), max(vp[1], need))}); page.evaluate("document.getElementById('p_home').scrollTop = 0"); page.wait_for_timeout(80)
+                        bad = []; tall = []; page.set_viewport_size({'width': vp[0], 'height': 4000}); need = page.evaluate("document.getElementById('p_home').scrollHeight") + 400; page.set_viewport_size({'width': vp[0], 'height': min(int(15000 / zoom), max(vp[1], need))}); page.evaluate("document.getElementById('p_home').scrollTop = 0"); page.wait_for_timeout(80)
                         for t in page.query_selector_all("#p_home .ht, #p_home .hs"):
-                            if t.bounding_box()['height'] * zoom > 12000: print(f"NOTE {tag} {lvl}/{variant}: {t.get_attribute('data-id') or 'strip'} is taller than the browser's screenshot limit ({t.bounding_box()['height']:.0f} css px at {zoom}x): rendered-pixel check not applicable, geometry check applies"); continue
+                            if t.bounding_box()['height'] * zoom > 12000: tall.append(t); continue
                             png = t.screenshot(); k = ink_clipped(png, zoom)
                             if k: page.wait_for_timeout(400); page.evaluate("document.getElementById('p_home').scrollTop = 0"); png = t.screenshot(); k = ink_clipped(png, zoom)      # a live tick can repaint mid-capture; real clipping persists
                             if k: bad.append((t.get_attribute("data-id") or "strip", k))
                         page.set_viewport_size({'width': vp[0], 'height': vp[1]})
+                        for t in tall:
+                            k = sliced_ring(page, "#p_home .hs", zoom, vp[1]); page.evaluate("document.getElementById('p_home').scrollTop = 0"); page.evaluate("[...document.querySelectorAll('style')].forEach(e => { if (e.textContent.startsWith('header,nav{visibility:hidden')) e.remove() })")
+                            print(f"NOTE {tag} {lvl}/{variant}: strip is {t.bounding_box()['height']:.0f} css px tall: checked in scrolled slices (left/right rings)")
+                            if k: bad.append(('strip', k))
                         check(not bad, f"{tag} {lvl}/{variant}: rendered pixels: no glyph ink in the padding ring of any tile{'' if not bad else ' -> ' + str(bad)}")
             if (vw, vh, zoom, fs, theme) in [(412, 915, 1, 1, "night"), (412, 915, 2, 1.5, "night"), (915, 412, 1, 1, "night"), (1280, 800, 1, 1, "day")]:
                 page.click("button[data-lvl=engineer]"); page.evaluate("HomeUI_.render()"); page.screenshot(path=str(OUT / f"homelayout-{vw}x{vh}-z{int(zoom*100)}-f{fs}-{theme}.png"), full_page=False)
