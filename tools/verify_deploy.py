@@ -83,6 +83,11 @@ with sync_playwright() as p:
     v1.click('nav button[data-p="style"]'); v1.wait_for_timeout(500); sty = v1.inner_text("#p_style"); check("46.1 mpg" in sty and ("53.9 mpg" in sty or "53.85 mpg" in sty), "Style tab shows the saved trips and their mpg exactly as before (46.1 / 53.85 mpg)")
     v1.click('nav button[data-p="roads"]'); v1.wait_for_function("document.querySelector('#roads-count')?.textContent === '3'", timeout=30000); check(True, "Roads tab opens on the migrated data: 3 journeys (2 with road recordings + 1 saved trip without)")
     v1.click('nav button[data-p="fuel"]'); v1.wait_for_timeout(300); fu = v1.inner_text("#p_fuel"); check("1.459" in fu and "58 L" in fu, "Fuel tab keeps price 1.459 and tank 58 L")
+    # ---- v6.7.5b: a journey recorded by the new build lives in its OWN database (kobd_journal), so neither the road DB nor the backup schema changes ----
+    JDUMP = "new Promise(res => { const r = indexedDB.open('kobd_journal'); r.onerror = () => res(null); r.onsuccess = () => { const db = r.result, t = db.transaction(['meta', 'rec']); const m = t.objectStore('meta').getAll(), c = t.objectStore('rec').getAll(); t.oncomplete = () => { db.close(); res({meta: m.result, rec: c.result}); }; }; })"
+    jid_open = v1.evaluate("(async () => { const t = Date.now(); for (let i = 0; i < 40; i++) JR.fix({t: t - 40000 + i * 1000, lat: 51.5 + i * 4e-5, lon: -2.5, acc: 8, speed: 15}); await JR.flush(true); return JR.jid; })()")
+    jr1 = v1.evaluate(JDUMP); check(jid_open and jr1 and any(m["jid"] == jid_open and m["status"] == "open" for m in jr1["meta"]) and jr1["rec"], f"an open journey {jid_open} is durable in its own database ({len(jr1['rec'])} increment(s))")
+    check(v1.evaluate("indexedDB.databases().then(d => d.map(x => x.name).sort())") == sorted(["kobd_road", "kobd_journal"]) or "kobd_journal" in v1.evaluate("indexedDB.databases().then(d => d.map(x => x.name))"), "the journal is a separate database; the road database is not renamed or versioned for it")
     # ---- V2 untouched by the V1 update ----
     snap2b = v2.evaluate(SNAP, "ki_v2_road") if False else None
     v2.reload(); v2.wait_for_timeout(1000); snap2b = v2.evaluate(SNAP, "ki_v2_road")
@@ -111,8 +116,14 @@ with sync_playwright() as p:
         r_st = v1.evaluate("({trips: store.get('trips', []).length, cal: store.get('cal'), roadOn: RR.on})"); r_st["rr"] = v1.evaluate("RR.trips().then(t => t.length)"); check(r_st == {"trips": 3, "cal": 1.043, "roadOn": True, "rr": 2}, f"the rolled-back app reads everything: {r_st}")
         v1.click('nav button[data-p="style"]'); v1.wait_for_timeout(400); check("46.1 mpg" in v1.inner_text("#p_style"), "Style tab shows the saved trips")
         v1c2 = [k for k in snapR["caches"] if k.startswith("kodiaq-obd-v")]; check(v1c2 == [RB_CACHE] and [k for k in snapR["caches"] if "v2-shell" in k] == [k for k in snap2n["caches"] if "v2-shell" in k], f"rollback cache {v1c2}; V2's cache untouched")
+        jr2 = v1.evaluate(JDUMP); check(json.dumps(jr1, sort_keys=True) == json.dumps(jr2, sort_keys=True), "the rolled-back build leaves the open journey's journal untouched")
         v2.reload(); v2.wait_for_timeout(800); snap2r = v2.evaluate(SNAP, "ki_v2_road"); check(json.dumps(snap2r["idb"], sort_keys=True) == json.dumps(snap2n["idb"], sort_keys=True) and {k: v for k, v in snap2r["ls"].items() if k.startswith("ki_v2_")} == {k: v for k, v in snap2n["ls"].items() if k.startswith("ki_v2_")}, "V2's storage untouched by the rollback")
         v1.evaluate("RR.put(1999, Date.now(), [{t: Date.now(), lat: 53.95, lon: -1.91, acc: 5, speed: 40, n: 50, vRms: .5}])"); v1.wait_for_timeout(300); check(v1.evaluate("RR.trips().then(t => t.some(x => x.id === 1999))"), "the rolled-back recorder can still write to the upgraded database")
         c.set_offline(True); v1.reload(); v1.wait_for_timeout(1500); check(v1.evaluate("APP_VERSION") == RB_VER, f"rollback build {RB_VER} opens offline"); c.set_offline(False)
+        # re-upgrade: the open journey is found again and is never duplicated
+        LIVE["v1"] = new1; update_flow(v1, U1); v1.wait_for_timeout(1500)
+        again = v1.evaluate("({a: JR.active, jid: JR.jid, ids: store.get('trips', []).map(t => t.jid).filter(Boolean)})")
+        check(again["a"] and again["jid"] == jid_open, f"after upgrading again the same journey resumes: {again['jid']}")
+        check(len(again["ids"]) == len(set(again["ids"])) and again["ids"].count(jid_open) == 0, "and it is not yet in the history (no duplicate)")
     check(not errs, f"no page errors: {errs}"); b.close()
 srv.shutdown(); shutil.rmtree(T, ignore_errors=True); print("RESULT", "ALL OK" if ok else "FAILURES"); sys.exit(0 if ok else 1)

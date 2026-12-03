@@ -10,3 +10,4 @@ python3 test_v604.py
 python3 test_v617.py
 python3 test_overlimit.py
 python3 test_map.py
+python3 test_journey_units.py

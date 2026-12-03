@@ -14,7 +14,7 @@ is re-run ALONE once; if it then passes it is reported UNSTABLE and still counts
 Evidence integrity: the working tree is fingerprinted as a git tree id (same id a commit of that tree would have) before, during and after the run.  If the tree changes the
 affected results are INVALIDATED.  A manifest only ever describes the exact tree it ran on; nothing is inherited from another revision.
 Outputs: tests/out/regress-<time>/manifest.json, report.md, report.html, suites/<name>.log, plus tests/out/regress-history.jsonl (duration and result history).
-Exit status: 0 verified (release/full) or all selected passed (development modes, still labelled NOT VERIFICATION), 1 failures, 2 incomplete, 3 invalidated."""
+Exit status (also written to tests/out/regress-last.json and printed as the LAST line `EXIT_CODE=n VERDICT=...`; a pipe such as `| tail` hides it unless `set -o pipefail`): 0 verified (release/full) or all selected passed (development modes, still labelled NOT VERIFICATION), 1 failures, 2 incomplete, 3 invalidated."""
 import argparse, concurrent.futures as cf, datetime, html, json, os, pathlib, platform, re, shutil, subprocess, sys, tempfile, threading, time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -119,11 +119,45 @@ def history_load():
     return [json.loads(x) for x in p.read_text().splitlines() if x.strip()] if p.exists() else []
 
 
+def redact_text(t):
+    ns = privacy_rules(); found = {}
+    for name, rx in ns["RULES"].items():
+        if name in ("uk-registration", "vin", "infrastructure-name"): continue      # source-tree rules that do not apply to a generated report
+        t, n = rx.subn(f"[redacted:{name}]", t)
+        if n: found[name] = found.get(name, 0) + n
+    return t, found
+
+
+def privacy_rules():
+    src = (ROOT / "tools" / "privacy_audit.py").read_text().split("fails = []")[0]; ns = {"__file__": str(ROOT / "tools" / "privacy_audit.py")}; exec(compile(src, "privacy_audit", "exec"), ns)
+    return ns
+
+
+def redact_reports(files):
+    found = {}
+    for f in files:
+        t, n = redact_text(f.read_text()); f.write_text(t)
+        for k, v in n.items(): found[k] = found.get(k, 0) + v
+    return found
+
+
+def finish(code, verdict, rundir):
+    """The ONE exit path. The status is also written to tests/out/regress-last.json and printed as the LAST line, because a pipe (`| tail`, `| grep`) replaces the
+    shell's exit status with the pipe's own unless `set -o pipefail` is on. Automation should read regress-last.json or the EXIT_CODE line, never the status of a pipeline."""
+    OUTROOT.mkdir(exist_ok=True)
+    (OUTROOT / "regress-last.json").write_text(json.dumps({"exit_code": code, "verdict": verdict, "run_dir": str(rundir) if rundir else None, "time": datetime.datetime.now().isoformat(timespec="seconds")}) + "\n")
+    print(f"EXIT_CODE={code} VERDICT={verdict}")
+    sys.stdout.flush(); sys.exit(code)
+
+
 def main():
     ap = argparse.ArgumentParser(description="autonomous regression runner")
     g = ap.add_mutually_exclusive_group(); g.add_argument("--release", action="store_true"); g.add_argument("--full", action="store_true"); g.add_argument("--smoke", action="store_true"); g.add_argument("--only", nargs="+")
+    ap.add_argument("--exit-selftest", type=int, metavar="N", help="skip every suite and finish through the normal exit path with code N (tests the exit-status plumbing)")
     ap.add_argument("--workers", type=int); ap.add_argument("--sequential", action="store_true"); ap.add_argument("--baseline", default="origin/main")
     a = ap.parse_args()
+    if a.exit_selftest is not None:
+        finish(a.exit_selftest, "EXIT SELFTEST", None); return
     if not (a.release or a.full or a.smoke or a.only): a.full = True
     mode = "release" if a.release else "full" if a.full else "smoke" if a.smoke else "only"
     verification_mode = mode in ("release", "full")
@@ -167,6 +201,8 @@ def main():
     tot = {k: sum(r[k] for r in results.values()) for k in ("passed", "failed", "incomplete", "skipped")}
     seq_equiv = round(sum(r["dur"] for r in results.values()), 1)
     strict_fail = cnt["failed"] + cnt["unstable"]
+    _, leaks = redact_text(json.dumps({"suites": results, "tools": tool_versions()}))
+    if leaks: incompletes.append("report privacy pre-scan found private-looking text (redacted from the published reports): " + ", ".join(f"{k} x{v}" for k, v in sorted(leaks.items())))
     if t_end != t_start: verdict, code = "INVALIDATED (the working tree changed during the run)", 3
     elif strict_fail: verdict, code = "FAILED", 1
     elif cnt["incomplete"] or incompletes: verdict, code = "INCOMPLETE", 2
@@ -204,13 +240,15 @@ def main():
     css = "body{font:14px system-ui;margin:20px;max-width:1000px}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:3px 8px;text-align:left}.passed{background:#e6f4e6}.failed,.unstable,.invalidated{background:#fbe3e3}.incomplete{background:#fff3cd}"
     rows = "".join(f"<tr class='{r['status']}'><td>{html.escape(n)}</td><td>{r['status']}</td><td>{r['passed']}</td><td>{r['failed']}</td><td>{r['incomplete']}</td><td>{r['dur']}</td></tr>" for n, r in sorted(results.items()))
     (rundir / "report.html").write_text(f"<!doctype html><meta charset=utf-8><title>Regression {html.escape(verdict)}</title><style>{css}</style><pre style='white-space:pre-wrap'>{html.escape(chr(10).join(L[:14]))}</pre><table><tr><th>suite<th>status<th>PASS<th>FAIL<th>INCOMPLETE<th>s</tr>{rows}</table>")
+    # ---- the published reports must carry no private text: same detectors as tools/privacy_audit.py (addresses, device names, hostnames, home and private paths, ...) ----
+    redact_reports([rundir / "manifest.json", rundir / "report.md", rundir / "report.html"])          # belt and braces: anything the pre-check below missed is still redacted
     OUTROOT.mkdir(exist_ok=True)
     with open(OUTROOT / "regress-history.jsonl", "a") as f:
         f.write(json.dumps(dict(time=man["started"], mode=mode, commit=head, tree_id=t_start, dirty=dirty, workers=workers, wall_s=wall, verdict=verdict, suites={n: dict(status=r["status"], dur=r["dur"], passed=r["passed"], failed=r["failed"]) for n, r in results.items()})) + "\n")
     summary = [f"REGRESSION {verdict}", f"  mode {mode} | commit {head[:10]}{' DIRTY' if dirty else ''} | tree {t_start[:12]} | {workers} worker(s) | wall {wall:.0f}s (sequential-equivalent {seq_equiv:.0f}s, {man['speedup_vs_sequential_equivalent']}x)",
                f"  suites {cnt['passed']} passed, {cnt['failed']} failed, {cnt['unstable']} unstable, {cnt['incomplete']} incomplete, {cnt['invalidated']} invalidated | checks {tot['passed']} PASS, {tot['failed']} FAIL, {tot['incomplete']} INCOMPLETE"]
     summary += [f"  NOT PASSED: {n} ({r['status']})" for n, r in bad[:10]] + [f"  incomplete: {x}" for x in incompletes] + [f"  manifest: {(rundir / 'manifest.json')}", f"  report:   {(rundir / 'report.md')}"]
-    (rundir / "SUMMARY.txt").write_text("\n".join(summary) + "\n"); print("\n".join(summary)); sys.exit(code)
+    (rundir / "SUMMARY.txt").write_text("\n".join(summary) + "\n"); print("\n".join(summary)); finish(code, verdict, rundir)
 
 
 if __name__ == "__main__":

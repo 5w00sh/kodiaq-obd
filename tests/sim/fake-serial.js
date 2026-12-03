@@ -15,7 +15,7 @@
     async open() {
       if (!sim.up) { st.openFails++; throw new DOMException('Failed to open serial port.', 'NetworkError'); }
       if (mock.asleep) { st.openFails++; throw new DOMException('Failed to open serial port.', 'NetworkError'); }
-      await new Promise(r => setTimeout(r, 30)); st.opens++; this._open = true; this._err = null; this._hang = false; this._q = []; live.add(this);
+      await new Promise(r => setTimeout(r, 30)); st.opens++; this._open = true; this._err = null; this._hang = false; this._closedClean = false; this._q = []; live.add(this);
       const self = this;
       this.readable = {getReader() { st.readers++; st.maxReaders = Math.max(st.maxReaders, st.readers); let released = false; return {
         read() { if (self._err) return Promise.reject(self._err); if (self._closedClean) return Promise.resolve({done: true});

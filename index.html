@@ -867,6 +867,7 @@ const KobdSim = SIM ? (function(){
         <pre id="log"></pre>
       </section>
     </div>
+    <p class="note"><label><input type="checkbox" id="phoneRec"> Record journeys with the phone (adapter optional)</label><br><small id="jrInfo">No journey yet.</small> <button id="jrEnd" type="button" hidden style="padding:10px 16px;min-width:0;min-height:44px">End journey</button><br><small>Uses location you already allowed, only while this app is open. The adapter adds engine and fuel measurements whenever it connects. Nothing is invented for the time it was not connected.</small></p>
     <p class="note"><label><input type="checkbox" id="autoConn"> Connect to my adapter automatically</label><br><small>Only the adapter you chose before; the chooser never opens by itself. Stopping manually pauses this until you tap Connect.</small></p>
     <p class="note">Plug in the iCar2 (press its button if the light is off), pair it in Android Bluetooth settings once (PIN 1234 or 0000), ignition on, then Connect. This app only reads: it cannot clear fault codes or change anything in the car. Set it up before you drive, don't touch it while driving.</p>
   </div>
@@ -884,6 +885,7 @@ const KobdSim = SIM ? (function(){
 <script src="road/privacy.js"></script>
 <script src="road/gateway.js"></script>
 <script src="road/connection.js"></script>
+<script src="road/journey.js"></script>
 <script src="road/storage.js"></script>
 <script src="road/units.js"></script>
 <script src="road/fuel.js"></script>
@@ -1080,7 +1082,9 @@ function integrate(speedKmh, lphRaw){
   sinceFill.km += dkm; sinceFill.L += dLraw; obdCum.km += dkm; obdCum.L += dLraw;
   return dt;
 }
-function tripKm(){ return (trip.odo0!=null && odoKm!=null && odoKm-trip.odo0 >= 0.3) ? odoKm-trip.odo0 : trip.km; }
+function tripKm(){ const seg = (trip.odo0!=null && odoKm!=null && odoKm-trip.odo0 >= 0.3) ? odoKm-trip.odo0 : trip.km-(trip.kmAtBreak||0); return (trip.odoAcc||0) + seg; }
+// The adapter went away mid-journey: bank what it measured so the odometer is never differenced across the gap (distance and litres stay compatible).
+function breakTripOdo(){ trip.odoAcc = tripKm(); trip.kmAtBreak = trip.km; trip.odo0 = null; }
 function mpg(km, L){ return (km>0.05 && L>0) ? LKM_TO_MPG/((L/km)*100) : null; }
 function showCost(L, km){
   const c = $('t_cost'), v = c.querySelector('.val');
@@ -1317,16 +1321,21 @@ function setPrice(){
   if (p > 0.5 && p < 5){ price = p; store.set('price', p); fillInfo(); }
 }
 function saveTrip(){
-  if (tripKm() < 0.3) return;
+  const js = jrLast && jrLast.keep ? jrLast.summary : null; jrLast = null;
+  if (tripKm() < 0.3 && !js) return;                    // the journey recorder decides what is worth keeping (>= 0.05 km and >= 1 min, or a minute of OBD)
   const h = store.get('trips', []);
+  if (js && h.some(x => x.jid === js.jid)){ settleJourney(js.jid); return; }      // never saved twice
+  if (tripKm() < 0.3){ commitJourney(js, h); settleJourney(js.jid); saveSince(); store.set('bands', bands); renderLearned(); return; }     // phone-only (or adapter too short to count): a journey from the phone's own measurements
   const m = styleMetrics();
   h.push({date:new Date(trip.t0).toISOString(), miles:tripKm()/KM_PER_MILE, litres:trip.L, mpg:mpg(tripKm(),trip.L), km:+tripKm().toFixed(3), lPer100: tripKm() > 0.05 && trip.L > 0 ? +(trip.L/tripKm()*100).toFixed(3) : null, idleL:st.idleL,
           coldL:st.coldL, feat:tripFeatures(), regenDuring:dpf.active || dpf.tripRegen, stops:tripStops.map(x=>({...x})), rr:RR.curId(), end:tripPausedAt || Date.now(),
           ...(tg.km >= 0.3 ? {gpsKm:+tg.km.toFixed(2), ascent:Math.round(tg.ascent), descent:Math.round(tg.descent), route:simplifyRoute(tg.route, 15, 150).map(p=>[+p[0].toFixed(5), +p[1].toFixed(5), p[2]==null ? null : Math.round(p[2])]),
             spdErr:tg.spdN >= 10 ? +((tg.spdObd/tg.spdGps - 1)*100).toFixed(1) : null, overPct:tg.limS >= 20 ? +(tg.overS/tg.limS*100).toFixed(0) : null} : {}),
           ...FuelLedger.stampPrice(ledger(), price, Date.now()),          // v6.7.3: the price of the day travels with the journey (never recalculated from today's price)
+          ...(js ? {jid:js.jid, jKm:js.distKm, jr:jrCompact(js)} : {}),
           wx:tg.wx || null, hacc:st.hacc, hbrk:st.hbrk, per10:m.per10, idlePct:m.idlePct, hiPct:m.hiPct, coastPct:m.coastPct, score:m.score, scoreV:SCORE_V});
   tripsCache = h.slice(-300); RoadStore.captureOutlines([h.at(-1)]).catch(e=>log('Journey archive: '+e.message)); store.set('trips', tripsCache); saveSince(); store.set('bands', bands);
+  if (js) settleJourney(js.jid);
   renderLearned();
 }
 
@@ -1631,6 +1640,7 @@ async function loop(){
         if (!running) break;                                              // Stop pressed mid-read: never repaint over the cleared tiles
         if (tick%5===0) fuelSample(latest.fuel);
         if (fuelMethod){ curLph = await readFuelLph(); if (!running) break; }
+        JR.obd({t:Date.now(), speedKmh:latest.speed, rpm:latest.rpm, lph:curLph, valid:valid > 0});
         const dtH = integrate(latest.speed, curLph); styleUpdate(dtH);
         if (tick%8===0 && (supportedPids.has('8B') || supportedPids.has('78'))) await readDpf();
         if (!running) break;
@@ -1657,7 +1667,7 @@ async function loop(){
 // =====================================================================
 // HEALTH SCAN + LEARNING MODE
 // =====================================================================
-const APP_VERSION = '6.7.5-dev.1';
+const APP_VERSION = '6.7.5-dev.3';
 // confident decoders for standard mode-01 PIDs (anything else is stored as raw hex)
 const DEC = {
   '04':['Engine load','%',b=>b[0]*100/255], '05':['Coolant','°C',b=>tempC(b[0])], '0B':['Intake manifold pressure','kPa',b=>b[0]],
@@ -1856,7 +1866,7 @@ async function learningCheck(){ // light background sweep while driving: learn +
 }
 
 // ---------- engine on/off → automatic trip start/end ----------
-let tripOpen = false, offSince = null, tripPausedAt = null, tripStops = [];
+let tripOpen = false, offSince = null, tripPausedAt = null, tripStops = [], tripStatusShown = false;
 let TRIP_STOP_MS = 30000, TRIP_MERGE_MS = 10*60*1000;     // engine off > 30 s = a logged stop; restart within 10 min = same trip (tests shrink these)
 function newTrip(){
   trip = {km:0, L:0, idleL:0, t0:null, odo0:null}; lastInt = null; newStyle();
@@ -1866,6 +1876,7 @@ function newTrip(){
 function endTrip(reason){
   if (!tripOpen) return;
   if (dpf.active) logRegen(false);                      // engine stopped mid-regen = interrupted
+  if (JR.active && !jrEnding){ jrEnding = true; try{ JR.end(/engine/i.test(reason) ? 'engine off' : 'user'); }finally{ jrEnding = false; } }
   saveTrip(); RR.endTrip(); trainModel(); store.set('idleBase', idleBase);
   tripOpen = false; tripPausedAt = null; dpf.active = false; dpf.tripRegen = false; renderDpf(); renderLearned();
   log('Trip ended ('+reason+')');
@@ -1874,10 +1885,11 @@ function engineWatch(){
   const on = (latest.rpm||0) > 300;
   if (on){
     offSince = null;
-    if (!tripOpen){ newTrip(); setStatus('Connected · trip running','on'); log('Engine on → new trip'); }
+    if (!tripOpen){ newTrip(); tripStatusShown = true; setStatus('Connected · trip running','on'); log('Engine on → new trip'); }
     else if (tripPausedAt){                                               // restart within the merge window: same trip, the stop stays in the log
       const st = tripStops[tripStops.length-1]; if (st) st.secs = Math.round((Date.now()-tripPausedAt)/1000);
-      log('Engine restarted after '+Math.round((Date.now()-tripPausedAt)/1000)+' s → same trip'); tripPausedAt = null; setStatus('Connected · trip running','on'); }
+      log('Engine restarted after '+Math.round((Date.now()-tripPausedAt)/1000)+' s → same trip'); tripPausedAt = null; tripStatusShown = true; setStatus('Connected · trip running','on'); }
+    else if (!tripStatusShown){ tripStatusShown = true; setStatus('Connected · trip running','on'); }      // a journey recorded from the phone was already open when the engine was seen
   } else if (tripOpen){
     offSince = offSince || Date.now();
     if (!tripPausedAt && Date.now() - offSince > TRIP_STOP_MS){
@@ -2013,9 +2025,9 @@ const FRESH_MS = {fast: 10000, slow: 90000};                    // a tile older 
 let ecuNoteShown = false, ecuPrevStatus = '';
 function freshSweep(){ for (const [name,p] of Object.entries(PIDS)) if (latest[name] != null && !Conn.isFresh(name, p.fast ? FRESH_MS.fast : FRESH_MS.slow)){ latest[name] = null; show(name, null); } }   // stale is never shown as live, never as zero
 function ecuStatusSync(){
-  const es = Conn.ecuState();
+  const es = Conn.ecuState(); JR.ecu(es);
   if (es === 'silent' && !ecuNoteShown){ ecuNoteShown = true; ecuPrevStatus = $('status').textContent; setStatus('Adapter connected — waiting for vehicle data','busy'); }
-  else if (es === 'responding' && ecuNoteShown){ ecuNoteShown = false; setStatus(ecuPrevStatus && !/waiting for vehicle/.test(ecuPrevStatus) ? ecuPrevStatus : 'Connected','on'); }
+  else if (es === 'responding' && ecuNoteShown){ ecuNoteShown = false; setStatus(ecuPrevStatus && !/waiting for vehicle|Initialising/.test(ecuPrevStatus) ? ecuPrevStatus : 'Connected','on'); }
 }
 async function waitForEcu(){                                       // adapter answered, car did not (ignition off): ask gently, never hammer the ECU
   waitingEcu = true; ui(true); setStatus('Adapter connected — waiting for vehicle data','busy');
@@ -2045,14 +2057,14 @@ async function connect(opts){
     if (!ecuOk && !(await waitForEcu())) { connecting = false; return; }
     waitingEcu = false;
     await detectSupport();
-    tripOpen = false; offSince = null; tripPausedAt = null; startAt = null; engineWas = null; pre = null;
+    if (!JR.active) tripOpen = false; tripStatusShown = false; lastInt = null; offSince = null; tripPausedAt = null; startAt = null; engineWas = null; pre = null;      // a journey that is already recording continues across the reconnect
     try{ const rb = await rawPid('0C'); const rpm0 = rb ? ((rb[0]*256)+rb[1])/4 : 0;
          engineWas = rpm0 < 50;
          const v0 = await readVolt(); latest.volt = v0; show('volt', v0);
          if (rpm0 < 300){ pre = {t0: Date.now(), last: 0, samples: [], endAt: null}; log('Measuring the battery: hold off starting the engine for 10 s'); }
          else { pre = null; log('Engine already running, battery pre-start check skipped'); } }catch(e){ log('Battery check failed: '+e.message); }
     setStatus(pre ? 'Connected · Hold off starting for 10 s for a battery reading' : 'Connected','on');
-    showAsleep(false); ui(true); running = true; demo = false; keepAwake(); gpsStart(); loop();
+    showAsleep(false); ui(true); running = true; demo = false; keepAwake(); JR.adapter('connected'); gpsStart(); loop();
     if (Date.now() - store.get('lastFullScan', 0) > 20*3600*1000) setTimeout(()=>fullScan(true), 1500);
   }catch(e){ log('Connect failed: '+e.message);
     const asleep = openFailed || atzSilent;           // port would not open / adapter never answered ATZ
@@ -2068,9 +2080,11 @@ async function stop(msg){
   if (demo && _bandsBackup){ bands = _bandsBackup; _bandsBackup = null; }
   if (demo && _regBackup){ regens = _regBackup; store.set('regens', regens); _regBackup = null; }
   if (demo && _ibBackup){ idleBase = _ibBackup; _ibBackup = null; }
-  if (!demo) endTrip('stopped');
+  if (!demo){ JR.adapter('lost');
+    if (tripOpen && JR.active && jrPhoneOn){ breakTripOdo(); log('Adapter stopped: the journey keeps recording from the phone'); }       // the journey does NOT end because the adapter did (phone recording on)
+    else if (tripOpen) endTrip('stopped'); }
   dpf.active = false; dpf.tripRegen = false; renderDpf();
-  const wasDemo = demo; running = false; demo = false; pre = null; gpsStop();
+  const wasDemo = demo; running = false; demo = false; pre = null; if (!G.phoneKeep || wasDemo) gpsStop();
   try{ reader?.releaseLock(); }catch{} try{ writer?.releaseLock(); }catch{}
   try{ await port?.close(); }catch{}
   port = reader = writer = null; ui(false); setStatus(msg||'Stopped'); wakeLock?.release?.();
@@ -2385,10 +2399,14 @@ function onFix(p){
   const now = Date.now();
   const f = {lat:c.latitude, lon:c.longitude, acc:c.accuracy==null ? 999 : c.accuracy, alt:c.altitude, altAcc:c.altitudeAccuracy, spd:c.speed, hdg:c.heading, t:now, v:null};
   G.fixes++; G.lastGood = now; saveLoc(f);
+  if (!demo && jrPhoneOn) JR.fix({t:now, lat:f.lat, lon:f.lon, acc:f.acc, speed:(f.spd!=null && f.spd>=0 && isFinite(f.spd)) ? f.spd : null});
   const fine = f.acc <= 35, prev = G.fine ? G.fix : null;
   G.fix = f; G.fine = fine;
   wxMaybe(f);
-  if (!fine){ setGpsState('coarse'); updateGpsUi(); return; }                       // Wi-Fi/cell fix: fine for weather + theme, not for speed/hills/limits
+  if (!fine){ setGpsState('coarse'); updateGpsUi();
+    // battery saver: resting GPS only takes a coarse look every minute; a coarse fix that has moved well away wakes the precise watch so a journey can start (costs up to about a minute of the start of a drive)
+    if (G.mode==='idle' && jrPhoneOn && G.lastCoarse && hav(G.lastCoarse, f) > 150 && f.t-G.lastCoarse.t < 150000){ G.stillSince = null; startWatch(); }
+    G.lastCoarse = f; return; }                       // Wi-Fi/cell fix: fine for weather + theme, not for speed/hills/limits
   setGpsState('ok');
   const dt = prev ? (f.t-prev.t)/1000 : 0, gapOk = prev && dt > 0.3 && dt <= 10;
   f.v = (f.spd!=null && f.spd>=0 && isFinite(f.spd)) ? f.spd : (gapOk ? hav(prev,f)/dt : null);
@@ -2414,6 +2432,69 @@ function onFix(p){
   if (G.limit > 0 && f.v!=null){ const dtc = Math.min(gapOk ? dt : 1, 3); tg.limS += dtc; if (f.v*MS_TO_MPH > G.limit + 1) tg.overS += dtc; }
   updateGpsUi();
 }
+
+// ---------- v6.7.5b: journey recorder (phone first; the adapter is an OPTIONAL measurement source) ----------
+// One journey id survives any number of adapter drops. Journal = its own IndexedDB (<KP>journal); history entries carry the jid so a journey is never saved twice.
+const JStore = Journey.idbStore(KP);
+window.JStore = JStore;                      // read by the complete-backup code (road/storage.js)
+let jrLast = null, jrEnding = false, jrPhoneOn = store.get('phoneRec', true), jrRecovered = null;
+const JR = Journey.create({store: JStore, now: () => Date.now(), phoneStart: true, config: window.__JR_CONFIG || {}, onEvent: e => journeyEvent(e)});
+function journeyEvent(e){
+  if (e.type === 'start'){ if (!tripOpen && !demo && e.why !== 'engine'){ newTrip(); trip.t0 = e.t; setStatusHint(e.why === 'engine' ? 'Journey started' : 'Journey started (phone only)'); log('Journey '+e.jid+' started ('+e.why+')'); } try{ RR.sync(); }catch{} }
+  else if (e.type === 'end'){ jrLast = e; if (tripOpen && !jrEnding){ jrEnding = true; try{ endTrip('journey ended: '+(e.summary.endReason||'')); }finally{ jrEnding = false; } } try{ RR.sync(); }catch{} }
+  else if (e.type === 'persist-error'){ jrInfoUi(); }
+  jrInfoUi();
+}
+function jrCompact(s){ return {distKm:s.distKm, gpsKm:s.distBySource.gpsKm, obdKm:s.distBySource.obdKm, durS:s.durationS, movingS:s.movingS, phoneOnly:s.phoneOnly, obdS:s.obdSeconds, gpsS:s.gpsSeconds,
+  fuelL:s.fuel.litres, fuelKm:s.fuel.coveredKm, fuelPct:s.fuel.coveragePct, sessions:s.adapter.length, gaps:s.gaps.length, stops:s.stops.length, lost:s.lostBuckets, reason:s.endReason, v:1}; }
+// A history entry from a journey summary alone (recovered journeys have no live trip object). km/litres are the fuel-compatible pair; jKm is the whole journey.
+function journeyEntry(s){
+  const fuelOk = s.fuel.coveredKm >= 0.3 && s.fuel.litres > 0, km = fuelOk ? s.fuel.coveredKm : s.distKm;
+  return {date:new Date(s.start).toISOString(), miles:km/KM_PER_MILE, litres:fuelOk ? s.fuel.litres : 0, mpg:fuelOk ? mpg(km, s.fuel.litres) : null, km:+km.toFixed(3), lPer100:fuelOk ? s.fuel.lPer100 : null,
+    end:s.end, stops:[], jid:s.jid, jKm:s.distKm, jr:jrCompact(s), recovered:s.endReason === 'recovered' || undefined, rr:null};
+}
+function commitJourney(s, h){                         // idempotent: the jid is the identity
+  h = h || store.get('trips', []);
+  if (h.some(x => x.jid === s.jid)) return false;
+  const e = journeyEntry(s); h.push(e); tripsCache = h.slice(-300); store.set('trips', tripsCache);
+  RoadStore.captureOutlines([e]).catch(()=>{}); return true;
+}
+function settleJourney(jid){ return Promise.resolve().then(()=>JR.writing()).then(()=>JStore.settle(jid)).catch(()=>{}); }      // after the journal's own 'done' write, which is queued once the end event returns
+async function journeyRecover(){
+  try{
+    const out = await JR.recover({alreadySaved: jid => store.get('trips', []).some(x => x.jid === jid)});
+    for (const r of out){
+      if (r.action === 'settled'){ await JStore.settle(r.summary.jid); continue; }
+      if (r.action === 'closed'){ if (r.keep){ commitJourney(r.summary); jrRecovered = r.summary; setStatusHint('A journey recorded before the app closed was saved'); } await JStore.settle(r.summary.jid); }
+      else { if (!tripOpen){ newTrip(); trip.t0 = r.summary.start; } jrRecovered = r.summary; log('Journey '+r.summary.jid+' resumed after a restart'); try{ RR.sync(); }catch{} }
+    }
+    // journeys that finished but were not yet saved (closed between the journal and the history)
+    for (const d of await JStore.doneJourneys()){ if (d.keep && d.summary) commitJourney(d.summary); await JStore.settle(d.jid); }
+  }catch(e){ log('Journey recovery: '+e.message); }
+  jrInfoUi();
+}
+function jrInfoUi(){
+  const el = $('jrInfo'); if (!el) return; const end = $('jrEnd');
+  const s = JR.live(); if (end) end.hidden = !s;
+  let t;
+  if (!jrPhoneOn && !s) t = 'Phone recording is off. Journeys are recorded only while the adapter is connected.';
+  else if (!s) t = jrPhoneOn ? 'Waiting for a journey to start.' + (G.perm && G.perm.state === 'granted' ? '' : ' Needs location permission (allow it from Connect or Roads).') : '';
+  else {
+    const mi = UM() ? s.distKm : s.distKm/KM_PER_MILE, u = UM() ? 'km' : 'mi', link = running ? (Conn.ecuState() === 'silent' ? 'adapter connected, car not answering' : 'adapter connected') : 'adapter not connected';
+    t = 'Recording a journey: ' + mi.toFixed(1) + ' ' + u + ' · ' + (s.phoneOnly ? 'phone only' : 'with vehicle data') + ' · ' + link + (JR.health.persist !== 'ok' ? ' · ⚠ saving is struggling: back up soon' : '');
+  }
+  el.textContent = t;
+}
+$('phoneRec').checked = jrPhoneOn; $('phoneRec').onchange = e => { jrPhoneOn = e.target.checked; store.set('phoneRec', jrPhoneOn); if (jrPhoneOn) phoneGpsInit(); else { G.phoneKeep = false; if (!running) gpsStop(); } jrInfoUi(); };
+$('jrEnd').onclick = () => { if (JR.active) { JR.end('user'); jrInfoUi(); } };
+async function phoneGpsInit(){                       // never prompts: only starts the location the person has ALREADY allowed
+  if (!jrPhoneOn || SIM || !store.get('gpsOn', true)) return;
+  try{ const p = await navigator.permissions?.query({name:'geolocation'}); if (p && p.state === 'granted'){ G.phoneKeep = true; gpsStart(); } }catch{}
+}
+setInterval(()=>{ if (demo) return; JR.tick(Date.now()); jrInfoUi(); }, 1000);
+const jrSave = () => { try{ JR.flush(true); }catch{} };
+document.addEventListener('visibilitychange', ()=>{ if (document.visibilityState === 'hidden') jrSave(); }); addEventListener('pagehide', jrSave);
+journeyRecover().then(()=>phoneGpsInit());
 
 // ---- simplified route (Douglas-Peucker), kept per trip on this device only ----
 function simplifyRoute(pts, tolM, max){
@@ -2666,13 +2747,14 @@ const RR = (function(){
     writer.catch(() => { o.warn = 'Could not save all road measurements. Check device storage and back up.'; view(); });
     return writer;
   }
-  const recording = () => o.on && running && !demo && tripOpen;
+  const live = () => running || JR.active;                                       // v6.7.5b: a journey recorded from the phone counts
+  const recording = () => o.on && live() && !demo && tripOpen;
   function second(){
     const a = acc; acc = null; if (!a || a.n < 1) return;
     o.sensorSeen = true;
     const g = gv ? Math.hypot(...gv) : 9.81, f = x => +x.toFixed(3), fx = G.fix && Date.now() - G.fix.t < 15000 ? G.fix : null;
     const row = {t: a.sec * 1000, lat: fx ? +fx.lat.toFixed(6) : null, lon: fx ? +fx.lon.toFixed(6) : null, acc: fx ? Math.round(fx.acc) : null,
-      speed: latest.speed != null ? +latest.speed.toFixed(1) : null, rpm: latest.rpm != null ? Math.round(latest.rpm) : null, n: a.n,
+      speed: latest.speed != null ? +latest.speed.toFixed(1) : (fx && fx.v != null ? +(fx.v * 3.6).toFixed(1) : null), rpm: latest.rpm != null ? Math.round(latest.rpm) : null, n: a.n,
       vRms: f(Math.sqrt(a.s2 / a.n)), vPp: f(a.max - a.min), jerkMax: f(a.jerk), rollRms: f(Math.sqrt(a.rg / a.n)), pitchRms: f(Math.sqrt(a.rb / a.n)), yawRms: f(Math.sqrt(a.ra / a.n)),
       gx: f(a.gx / a.n), gy: f(a.gy / a.n), gz: f(a.gz / a.n), touched: isTouched(a.sec) || a.off};
     const waves = RoadWaves.take(); if (waves.length) row.waveforms = waves;             // raw snippets around real impulses only (never reconstructed)
@@ -2713,9 +2795,9 @@ const RR = (function(){
       if (now - nz.t0 >= o.noiseMs){ const z = nz; nz = null; saveNoise(z).catch(()=>{}); } }
   }
   function sync(){
-    const want = o.on && running && !demo && typeof window !== 'undefined' && (o.perm === 'ok' || !needsPerm());
-    if (o.on && running && !demo && (!want || !o.sensorSeen)) retryLater();
-    const w = o.on && running && !demo && !want; if (w !== !!o.waitShown){ o.waitShown = w; setTimeout(view, 0); }
+    const want = o.on && live() && !demo && typeof window !== 'undefined' && (o.perm === 'ok' || !needsPerm());
+    if (o.on && live() && !demo && (!want || !o.sensorSeen)) retryLater();
+    const w = o.on && live() && !demo && !want; if (w !== !!o.waitShown){ o.waitShown = w; setTimeout(view, 0); }
     let changed = false;
     if (want && !o.listening){ window.addEventListener('devicemotion', onMotion); o.listening = true; o.startedAt = Date.now(); o.sensorSeen = false; changed = true; }
     if (!want && o.listening){ RoadWaves.reset(); window.removeEventListener('devicemotion', onMotion); o.listening = false; acc = null; prev = null; nz = null; flush(true).catch(()=>{}); changed = true; }

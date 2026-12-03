@@ -21,7 +21,7 @@ The PC is already discoverable and pairable, so no setting change is needed on t
 
 ## 4. Use
 1. Serve the test pages on loopback only (see section 6) and open them in Chrome on the Pixel.
-2. In the page, choose the adapter in the Chrome chooser, then run the diagnostic tests (docs in `~/Downloads/kodiaq-connectivity-diagnostic/STEP0_REPORT.md`) or the app test copy.
+2. In the page, choose the adapter in the Chrome chooser, then run the diagnostic tests (the Step 0 report kept outside the repository) or the app test copy.
 3. Inject faults from the PC terminal while it is connected: `drop`, `drop hang`, `ecu silent|dead|ok`, `ignition off|on`, `engine on|off`, `fault 0D malformed garbage`, `clear 0D`, `latency 800`, `play tests/sim/scenarios/drop_and_reconnect.json` (the scenario's drop/ECU/fault steps are replayed; browser-only steps and re-enabling the adapter are skipped), `status`, `quit`.
 4. Stop the tool when finished (Ctrl-C): the profile is unregistered and no process remains (`pgrep -af sim_elm327` shows nothing).
 
@@ -31,7 +31,7 @@ The PC is already discoverable and pairable, so no setting change is needed on t
 - Chrome on the Pixel: site settings for `localhost:8765`/`localhost:8766` → Clear & reset (removes the granted serial port).
 
 ## 6. Hosting and USB debugging (temporary; loopback only)
-Servers bind **127.0.0.1 only**: `~/Downloads/kodiaq-connectivity-diagnostic/serve.sh` (diagnostic page, port 8765) and `tools/serve_local.sh` (this repo's working tree, port 8766; a different origin, so its storage is separate from the production site and from the diagnostic page).
+Servers bind **127.0.0.1 only**: the diagnostic page's own `serve.sh` (kept outside the repository; port 8765) and `tools/serve_local.sh` (this repo's working tree, port 8766; a different origin, so its storage is separate from the production site and from the diagnostic page).
 Enable on the Pixel (you do this):
 1. Settings → About phone → tap **Build number** 7 times (enter your PIN) → Developer options appear (Settings → System → Developer options).
 2. Developer options → turn on **USB debugging**.

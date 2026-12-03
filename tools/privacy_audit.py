@@ -18,6 +18,10 @@ RULES = {
  "credential": re.compile(r"ghp_[A-Za-z0-9]{20,}|github_pat_\w+|BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|xox[bp]-[\w-]+|(?:api|secret)[_-]?key\s*[:=]\s*['\"][\w-]{12,}"),
  "uk-registration": re.compile(r"\b[A-Z]{2}\d{2} ?[A-Z]{3}\b"),
  "vin": re.compile(r"\b(?=[A-HJ-NPR-Z0-9]*\d)(?=[A-HJ-NPR-Z0-9]*[A-HJ-NPR-Z])[A-HJ-NPR-Z0-9]{17}\b"),
+ "bluetooth-address": re.compile(r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:-])"),
+ "local-hostname": re.compile(r"\b(?!setup\.local\b)[A-Za-z0-9][A-Za-z0-9-]*\.(?:local|lan|home\.arpa|internal|localdomain)\b"),       # `setup.local` is a scenario-file field, not a host
+ "personal-device-name": re.compile(r"\b[A-Z][a-z]+['\u2019]s (?:Pixel|iPhone|Galaxy|phone|PC|laptop|Mac|MacBook|tablet|car|Kodiaq)\b"),
+ "private-path": re.compile(r"/media/[a-z_][\w-]*/|/run/user/\d+|/mnt/[a-z]/Users|/var/home/\w+"),
  "infrastructure-name": re.compile(r"\b(?:subactive|tsr-brain|ambilight|frigate|cloudflared?|homelab|tailscale|eero)\b", re.I),
 }
 ANALYTICS = re.compile(r"google-analytics|googletagmanager|gtag\(|sentry\.io|segment\.com|hotjar|mixpanel|plausible\.io|matomo|amplitude\.com|firebase|datadog|bugsnag|fullstory|clarity\.ms", re.I)

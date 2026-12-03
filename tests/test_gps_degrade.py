@@ -54,6 +54,7 @@ with app(gps={"acc": 800}, net=NET) as page:
 
 # 5. battery: high accuracy only while moving; rest when stationary; stop clears everything
 with app(gps={}, net=NET) as page:
+    page.evaluate("jrPhoneOn = false; G.phoneKeep = false")      # this section tests the classic rule (Stop releases GPS); phone recording keeps GPS while enabled, see test_journey_app.py
     page.evaluate("GPS_IDLE_MS = 3000; __mock.cruise = 0; __mock.gps.speed = 0")
     connect(page)
     wait(page, "__mock.gps.watches.length >= 1")

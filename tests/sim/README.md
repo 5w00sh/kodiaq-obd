@@ -6,7 +6,7 @@ Every result from this simulator is **SYNTHETIC** unless a tier below says other
 | Class | Meaning | Produced by |
 |---|---|---|
 | SYNTHETIC | fake serial + modelled car in headless Chromium or Node | `tests/test_connection.cjs`, `tests/test_conn_sim.py`, `tests/sim/run_scenarios.py` |
-| PIXEL-ONLY | real Pixel/Chrome behaviour with no adapter (timers, GPS, motion, screen-off) | `~/Downloads/kodiaq-connectivity-diagnostic` page |
+| PIXEL-ONLY | real Pixel/Chrome behaviour with no adapter (timers, GPS, motion, screen-off) | the standalone Step 0 diagnostic page (kept outside the repository) |
 | PIXEL+SIM-BT | real Pixel, real Bluetooth Classic link, simulated adapter and car | `tools/simbt/sim_elm327_bt.py` (see docs/SIMULATED_BLUETOOTH_ADAPTER.md) |
 | PHYSICAL | the owner's Pixel with the Vgate iCar2 in the Kodiaq | owner only |
 
@@ -22,7 +22,7 @@ Every result from this simulator is **SYNTHETIC** unless a tier below says other
 - Synthetic data is never exported into real backups: the test origin has its own storage.
 
 ## Adding a scenario
-Copy a JSON file, set `setup.sim` (`granted`, `second`, `ignition`, `events`, `getPorts`), seed `setup.local` (e.g. `autoconn`), list timeline operations (`adapter`, `drop`, `ignition`, `engine`, `cruise`, `ecu`, `fault`, `clearFault`, `capabilities`, `fuel`, `dpf`, `coolant`, `mode03`, `latency`, plus browser-only `tap`, `reload`, `announce`) and expectations. Run `python3 tests/sim/run_scenarios.py name.json`. It is picked up automatically by `tests/test_conn_sim.py`.
+Copy a JSON file, set `setup.sim` (`granted`, `second`, `ignition`, `events`, `getPorts`), seed the `local` object in `setup` (e.g. `autoconn`), list timeline operations (`adapter`, `drop`, `ignition`, `engine`, `cruise`, `ecu`, `fault`, `clearFault`, `capabilities`, `fuel`, `dpf`, `coolant`, `mode03`, `latency`, plus browser-only `tap`, `reload`, `announce`) and expectations. Run `python3 tests/sim/run_scenarios.py name.json`. It is picked up automatically by `tests/test_conn_sim.py`.
 
 ## Not built yet (architecture is ready; extend when a release needs it)
 Storage-full and recovery-failure injection; fuel-consumption scenario libraries; DPF cycles beyond the single example; multi-trip interruptions (needs v6.7.5b journey recovery); capture-and-replay of real adapter logs.

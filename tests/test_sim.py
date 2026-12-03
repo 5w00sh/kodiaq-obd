@@ -21,6 +21,8 @@ with app(viewport=(412, 915), mock=False) as page:
     page.on("dialog", lambda d: d.accept())            # Stop during a DPF regen asks for confirmation
     page.context.add_init_script(f"if (!localStorage.getItem('kobd_trips')) {{ localStorage.setItem('kobd_trips', {json.dumps(json.dumps(REAL_TRIPS))}); localStorage.setItem('kobd_fuelLast', '{{\"pct\":55,\"t\":1}}'); localStorage.setItem('kobd_loc', '{{\"lat\":53.4,\"lon\":-2.2,\"t\":1}}'); }}")
     page.reload(); page.wait_for_timeout(500)
+    page.context.add_init_script("localStorage.setItem('kobd_phoneRec', 'false'); localStorage.setItem('kobd_sim_phoneRec', 'false')")   # these scenarios test ENGINE stop/restart logic; the simulated phone GPS would otherwise start a phone journey first (covered by test_journey_app.py)
+    page.reload(); page.wait_for_timeout(400)
     # ---------- hidden dev menu ----------
     check(not page.is_visible("#devMenu") and page.evaluate("KobdSim") is None and not page.is_visible("#simBar"), "normal mode: no dev menu, no simulator, no banner")
     page.click('nav button[data-p="log"]')

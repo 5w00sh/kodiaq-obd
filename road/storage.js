@@ -138,7 +138,8 @@ const RoadStore = (() => {
   async function backup(){
     const stores=await transaction(Object.keys(schema),'readonly',async s=>Object.fromEntries(await Promise.all(Object.keys(schema).map(async name=>[name,await request(s(name).getAll())]))));
     const settings=Object.fromEntries(Object.keys(localStorage).filter(ownKey).map(k=>[k,localStorage.getItem(k)]));
-    const data={format:'Kodiaq Intelligence V1 backup',schema:3,prefix:KP,settings,stores};
+    const journal=window.JStore?await window.JStore.exportAll().catch(()=>null):null;     // v6.7.5b: optional additive key; schema stays 3 so older builds restore the rest unchanged
+    const data={format:'Kodiaq Intelligence V1 backup',schema:3,prefix:KP,settings,stores,...(journal?{journal}:{})};
     return {...data,sha256:await hashText(JSON.stringify(data))};
   }
   async function restore(b){
@@ -163,7 +164,9 @@ const RoadStore = (() => {
         for(const name of Object.keys(schema)){s(name).clear();for(const row of b.stores[name])s(name).add(row);}
         s('recovery').put({id:'prefs',settings:b.settings});applySettings(b.settings);
       });}catch(e){await finishRecovery();throw e;}
-      await finishRecovery();signal();
+      await finishRecovery();
+      if(window.JStore){try{if(b.journal&&Array.isArray(b.journal.meta)&&Array.isArray(b.journal.rec))await window.JStore.importAll(b.journal);else await window.JStore.clear();}catch(e){console.warn('journal restore',e);}}
+      signal();
     });
   }
   function applySettings(values){
