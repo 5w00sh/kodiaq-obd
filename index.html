@@ -539,7 +539,7 @@ const KobdSim = SIM ? (function(){
 
   /* Very narrow viewports (browser zoom 150-200% or a large Android font): keep every control and label at full size and let the bars scroll sideways instead of overlapping or clipping. */
   @media (max-width:300px){
-    header{overflow-x:auto;overflow-y:hidden;scrollbar-width:none} header>*{flex:0 0 auto} header #status{white-space:nowrap}
+    body>header{overflow-x:auto;overflow-y:hidden;scrollbar-width:none} body>header>*{flex:0 0 auto} body>header #status{white-space:nowrap}
   }
   nav{overflow-x:auto;overflow-y:hidden;scrollbar-width:none} nav::-webkit-scrollbar{display:none} nav button{flex:1 0 auto;min-width:max-content;padding:0 10px}
   /* ---- Home (v6.8.0): dashboard and status strip. Same theme variables as the rest of the app; no hard-coded colours. ---- */
@@ -595,9 +595,24 @@ const KobdSim = SIM ? (function(){
   .ht-edit button{width:44px;min-width:44px;height:44px;padding:0;border-radius:9px;background:none;border:0;color:var(--txt);box-shadow:none}
   .ht.drag{z-index:20;cursor:grabbing;border-color:var(--acc);transition:none}
   .hfoot{margin-top:var(--gap);font-size:var(--fs-s);color:var(--mut)}
-  /* Home identity (approved prototype): mint accent + amber secondary, ambient light, light-weight numerals. Scoped to Home so every other screen keeps its tested tokens. */
-  #p_home{--acc:#4fe3c8;--onacc:#04211b;--amber:#f4b45a;background:radial-gradient(900px 340px at 92% -6%,#4fe3c81c,transparent 62%),radial-gradient(700px 300px at -6% 0%,#f4b45a14,transparent 60%)}
-  :root[data-theme=day] #p_home{--acc:#08705f;--onacc:#ffffff;--amber:#8a5a00;background:radial-gradient(900px 340px at 92% -6%,#0a8f7a18,transparent 62%),radial-gradient(700px 300px at -6% 0%,#b9740f10,transparent 60%)}
+  /* Shared identity (approved prototype) on Home, Journeys, Fuel, Roads, Car and System activity: mint accent + amber secondary, ambient light, light-weight numerals.
+     Scoped to these screens so the Live drive screen keeps its readability-tested tokens. */
+  #p_home,#p_style,#p_fuel,#p_roads,#p_car,#p_log{--acc:#4fe3c8;--onacc:#04211b;--amber:#f4b45a;background:radial-gradient(900px 340px at 92% -6%,#4fe3c81c,transparent 62%),radial-gradient(700px 300px at -6% 0%,#f4b45a14,transparent 60%)}
+  :root[data-theme=day] :is(#p_home,#p_style,#p_fuel,#p_roads,#p_car,#p_log){--acc:#08705f;--onacc:#ffffff;--amber:#8a5a00;background:radial-gradient(900px 340px at 92% -6%,#0a8f7a18,transparent 62%),radial-gradient(700px 300px at -6% 0%,#b9740f10,transparent 60%)}
+  :is(#p_style,#p_fuel,#p_roads,#p_car,#p_log) section{background-image:linear-gradient(180deg,color-mix(in srgb,var(--txt) 4%,transparent),transparent 62%);border-color:color-mix(in srgb,var(--acc) 14%,var(--line))}
+  :is(#p_style,#p_fuel,#p_roads,#p_car,#p_log) h2{display:flex;align-items:center;gap:8px}
+  :is(#p_style,#p_fuel,#p_car,#p_log) h2::before{content:"";width:3px;height:1em;border-radius:2px;background:linear-gradient(var(--acc),var(--amber));flex:none}
+  :is(#p_style,#p_fuel,#p_car,#p_log) button:not(.tile):not([disabled]):not(.sbtn){border-color:color-mix(in srgb,var(--acc) 30%,var(--line))}
+  :is(#p_style,#p_fuel,#p_car,#p_log) .pri,:is(#p_style,#p_fuel,#p_car,#p_log) button.sel{background:var(--acc);color:var(--onacc)}
+  /* Instrument tiles on the content screens grow with their content and wrap their labels instead of cutting them (the Live drive tiles keep their fixed, tested sizes). */
+  :is(#p_style,#p_fuel,#p_car,#p_log) .grid{grid-auto-rows:minmax(96px,auto)}
+  :is(#p_style,#p_fuel,#p_car,#p_log) .tile{container-type:inline-size;overflow:visible;min-height:96px}
+  :is(#p_style,#p_fuel,#p_car,#p_log) .tile .lab{white-space:normal;overflow:visible;text-overflow:clip;font-size:var(--fs-xs);line-height:1.3;overflow-wrap:anywhere}
+  :is(#p_style,#p_fuel,#p_car,#p_log) .tile .val{font-size:clamp(28px,13cqw,44px);font-weight:300;flex:1 1 auto;flex-wrap:wrap;white-space:normal;align-items:baseline;padding-top:4px;line-height:1.15}
+  :is(#p_style,#p_fuel,#p_car,#p_log) .tile .unit{font-size:var(--fs-s);margin-left:5px;overflow-wrap:anywhere;white-space:normal}
+  :is(#p_style,#p_fuel,#p_car,#p_log,#p_roads) .note,:is(#p_style,#p_fuel,#p_car,#p_log,#p_roads) section{overflow-wrap:anywhere}
+  #p_roads .atlas-head{flex-wrap:wrap;gap:8px 12px}#p_roads .atlas-head>*{min-width:0}#p_roads .roads-summary{overflow-wrap:anywhere}
+  @media (max-width:420px){ #p_roads .atlas-map .map-consent{position:static;margin:8px 0} #p_roads .atlas-map .map-view{position:static;margin:8px 0;display:block} }
   #p_home .sbtn.live{background:var(--acc);color:var(--onacc);border-color:transparent}
   #p_home .ht{background-image:linear-gradient(180deg,color-mix(in srgb,var(--txt) 4%,transparent),transparent 62%)}
   #p_home .ht-h{color:var(--mut)}#p_home .ht .big{color:var(--txt)}
