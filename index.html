@@ -580,6 +580,14 @@ const KobdSim = SIM ? (function(){
   .ht-edit button{width:44px;min-width:44px;height:44px;padding:0;border-radius:9px;background:none;border:0;color:var(--txt);box-shadow:none}
   .ht.drag{z-index:20;cursor:grabbing;border-color:var(--acc);transition:none}
   .hfoot{margin-top:var(--gap);font-size:var(--fs-s);color:var(--mut)}
+  /* Home identity (approved prototype): mint accent + amber secondary, ambient light, light-weight numerals. Scoped to Home so every other screen keeps its tested tokens. */
+  #p_home{--acc:#4fe3c8;--onacc:#04211b;--amber:#f4b45a;background:radial-gradient(900px 340px at 92% -6%,#4fe3c81c,transparent 62%),radial-gradient(700px 300px at -6% 0%,#f4b45a14,transparent 60%)}
+  :root[data-theme=day] #p_home{--acc:#08705f;--onacc:#ffffff;--amber:#8a5a00;background:radial-gradient(900px 340px at 92% -6%,#0a8f7a18,transparent 62%),radial-gradient(700px 300px at -6% 0%,#b9740f10,transparent 60%)}
+  #p_home .sbtn.live{background:var(--acc);color:var(--onacc);border-color:transparent}
+  #p_home .ht{background-image:linear-gradient(180deg,color-mix(in srgb,var(--txt) 4%,transparent),transparent 62%)}
+  #p_home .ht-h{color:var(--mut)}#p_home .ht .big{color:var(--txt)}
+  #p_home .hs{border-color:color-mix(in srgb,var(--acc) 28%,var(--line))}
+  #p_home .bar>i{background:linear-gradient(90deg,var(--acc),var(--amber))}
   /* disclosure levels (Motorist / Insight / Engineer) */
   body[data-lvl=motorist] .ins,body[data-lvl=motorist] .eng,body[data-lvl=insight] .eng{display:none!important}
   body:not([data-lvl]) .ins,body:not([data-lvl]) .eng{display:none}

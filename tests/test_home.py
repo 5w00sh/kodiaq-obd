@@ -95,6 +95,8 @@ with app(home=True, sim={"granted": False}, gps={"permission": "granted", "speed
     page.click("#hReset"); check(len(ids(page)) == 8, "reset restores the eight default tiles"); page.click("#hEdit")
 
     # ---- 6. customise: move, resize, add, drag; persists across reload
+    snap = lambda: page.evaluate("JSON.stringify(Object.keys(localStorage).filter(k=>k.startsWith('kobd_')&&!['kobd_dash','kobd_lvl','kobd_tab'].includes(k)).sort().map(k=>[k,localStorage.getItem(k)]))")
+    rec0 = snap(); page.evaluate("localStorage.setItem('kobd_trips', JSON.stringify(%s)); tripsCache = JSON.parse(localStorage.getItem('kobd_trips'))" % json.dumps(seed)); rec0 = snap()
     page.click("#hEdit")
     before = ids(page)
     page.click(".ht[data-id=economy] [data-mv='-1']"); after = ids(page)
@@ -107,6 +109,7 @@ with app(home=True, sim={"granted": False}, gps={"permission": "granted", "speed
     o0 = ids(page)
     page.mouse.move(a["x"] + 40, a["y"] + 30); page.mouse.down(); page.mouse.move(a["x"] + 45, a["y"] - 10, steps=4); page.mouse.move(b["x"] + 40, b["y"] + 30, steps=12); page.mouse.up(); page.wait_for_timeout(150)
     check(ids(page) != o0, f"drag reorders tiles: {o0} -> {ids(page)}; boxes {a} {b}")
+    check(snap() == rec0, 'customising Home (move, resize, remove, add, drag, reset) changed no saved record, setting or history (only kobd_dash/lvl/tab may change)')
     want = ids(page); size_roads = page.get_attribute(".ht[data-id=roads]", "class")
     page.click("#hEdit")
     page.reload(); page.wait_for_function("typeof openPane==='function'"); page.wait_for_timeout(400)
@@ -153,6 +156,35 @@ with app(home=True, sim={"granted": False}, gps={"permission": "granted", "speed
     check("SIMULATED" in page.inner_text("#hs"), "demo conditions are flagged SIMULATED in the status strip")
     page.click("#btnStop"); page.wait_for_timeout(300)
     check(not page.errors, "no JS errors: " + "; ".join(page.errors))
+
+# ---- 10b. every previous screen and feature is reachable from Home by REAL pointer interactions only (no openPane / no programmatic navigation)
+with app(home=True, sim={"granted": False}, gps={"permission": "granted", "speed": 0}) as page:
+    page.wait_for_function("typeof HomeUI_ !== 'undefined'")
+    vis = lambda sel: page.is_visible(sel)
+    panes = page.evaluate("[...document.querySelectorAll('.pane')].map(p=>p.id)")
+    check(sorted(panes) == sorted(["p_home", "p_drive", "p_style", "p_car", "p_fuel", "p_roads", "p_log"]), f"the app has exactly the known screens: {panes}")
+    page.click("#hLive"); page.wait_for_timeout(300)
+    check(vis("#t_speed") and vis("#t_mpgTrip") and vis("#btnBig"), "Live drive (speed, trip average, Big mode) opens from the visible Home button")
+    check(vis("#btnConnect") and vis("#btnDemo"), "Connect and Demo stay in the header on every screen")
+    page.click('nav button[data-p="home"]')
+    page.click(".ht[data-id=journey]"); page.wait_for_timeout(300)
+    check(vis("#t_speed"), "the Journey tile also opens Live drive")
+    for p, probe, what in [("style", "#trips", "recent trips and driving style"), ("fuel", "#rangeInfo", "fuel left and range"), ("roads", "#p_roads .atlas", "road intelligence"), ("car", "#t_load", "engine and car tiles")]:
+        page.click(f'nav button[data-p="{p}"]'); page.wait_for_timeout(500)
+        check(vis(probe), f"{p}: {what} reachable by tapping the {p} destination")
+    page.click("#goLog"); page.wait_for_timeout(300)
+    check(vis("#logInfo") or page.evaluate("document.getElementById('p_log').classList.contains('sel')"), "adapter log, privacy and settings reachable via Car > System activity")
+    page.click("#logBack"); page.click('nav button[data-p="home"]')
+    for tid, pane in [("economy", "p_fuel"), ("fuelledger", "p_fuel"), ("history", "p_style"), ("roads", "p_roads"), ("activity", "p_log")]:
+        page.click(f".ht[data-id={tid}]"); page.wait_for_timeout(300)
+        check(page.evaluate(f"document.getElementById('{pane}').classList.contains('sel')"), f"tapping the {tid} tile opens {pane}")
+        page.click('nav button[data-p="home"]')
+    # developer menu: five taps on the version, then it opens from where it always did
+    page.click('nav button[data-p="car"]'); page.click("#goLog")
+    for _ in range(5): page.click("#verNote")
+    page.wait_for_timeout(400)
+    check(page.evaluate("document.getElementById('devMenu').style.display") != "none", "the developer menu still unlocks (5 taps on the version)")
+    check(not page.errors, "no JS errors during real-click navigation: " + "; ".join(page.errors))
 
 # ---- 11. responsive layouts, both themes, no overflow or clipping
 for vp in [(412, 915), (915, 412), (360, 690), (800, 1280), (1280, 800)]:

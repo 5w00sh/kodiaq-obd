@@ -71,4 +71,6 @@ ok(D.create({store: s4, tiles: TILES, defaults: DEF}).items().map(x => x.id).joi
 const dsrc = fs.readFileSync(__dirname + '/../road/homelayout.js', 'utf8');
 ok(!/document\.|window\.|indexedDB|JStore|RoadStore/.test(dsrc.replace(/\/\/.*$/gm, '')), 'homelayout.js cannot touch the DOM, journal or road records');
 d.reset(); ok(d.items().map(x => x.id).join() === 'a,b,e', 'reset restores defaults');
+const hsrc = fs.readFileSync(__dirname + '/../road/home.js', 'utf8').replace(/\/\/.*$/gm, '');
+ok(!/Math\.random|synthetic|demo vehicle|SYN \d|£\d|\b\d{2,}\.\d+\s*(L|mpg|km)\b/i.test(hsrc), 'home.js contains no sample figures, random values or prototype data: every number arrives through deps');
 console.log(`${checks - fail}/${checks} passed`); process.exit(fail ? 1 : 0);

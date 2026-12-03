@@ -80,7 +80,7 @@ const HomeUI = (() => {
       const items = dash.items(), av = dash.available();
       put(root, `<div class="hs" id="hs">${strip()}</div>
         <div class="hbar"><div class="seg" role="group" aria-label="Detail level">${[['motorist', 'Motorist'], ['insight', 'Insight'], ['engineer', 'Engineer']].map(([k, n]) => `<button data-lvl="${k}" aria-pressed="${D.level() === k}">${n}</button>`).join('')}</div>
-        <span class="grow"></span>${editing ? '<button id="hReset" class="sbtn">Reset layout</button>' : ''}<button id="hEdit" class="sbtn${editing ? ' on' : ''}" aria-pressed="${editing}">${editing ? 'Done' : 'Customise'}</button></div>
+        <button id="hLive" class="sbtn live">Live drive ›</button><span class="grow"></span>${editing ? '<button id="hReset" class="sbtn">Reset layout</button>' : ''}<button id="hEdit" class="sbtn${editing ? ' on' : ''}" aria-pressed="${editing}">${editing ? 'Done' : 'Customise'}</button></div>
         ${editing && av.length ? `<div class="hadd"><span class="cap">Add:</span>${av.map(t => `<button class="sbtn" data-add="${t.id}">＋ ${esc(t.title)}</button>`).join('')}</div>` : ''}
         <div class="hgrid${editing ? ' editing' : ''}" id="hgrid">${items.map(tileHtml).join('')}</div>
         ${items.length ? '' : '<div class="cap" style="padding:14px">Every tile has been removed. Recording and warnings carry on regardless. Use Customise to add tiles back.</div>'}
@@ -98,6 +98,7 @@ const HomeUI = (() => {
       const rb = q('[data-rec]'); if (rb) { openRec = openRec === rb.dataset.rec ? '' : rb.dataset.rec; put(root.querySelector('#hs'), strip()); return; }
       const ev = q('[data-ev]'); if (ev) { openEv = openEv === ev.dataset.ev ? null : ev.dataset.ev; put(root.querySelector('#hs'), strip()); return; }
       const lv = q('button[data-lvl]'); if (lv) { D.setLevel(lv.dataset.lvl); root.querySelectorAll('button[data-lvl]').forEach(b => b.setAttribute('aria-pressed', String(b === lv))); return; }
+      if (q('#hLive')) { D.open('drive'); return; }
       if (q('#hEdit')) { editing = !editing; render(); return; }
       if (q('#hReset')) { dash.reset(); render(); return; }
       const ad = q('[data-add]'); if (ad) { dash.add(ad.dataset.add); render(); return; }
