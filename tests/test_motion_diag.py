@@ -29,3 +29,29 @@ with app(motion={"rate": 50}, gps=GPS, permissions=PERM) as page:
     m = mlog(page); check("Serial: stop: Stopped" in m and "listener detached: not connected" in m, "Stop: stop reason and listener detach logged")
     check(not page.errors, "no JS errors" + ("" if not page.errors else ": " + "; ".join(page.errors)))
 print("OK")
+
+# ---------- v6.7.5-diag.2: engine transitions, adapter trouble replies, adapter init, loop rate (log only) ----------
+with app(motion={"rate": 50}, gps=GPS, permissions=PERM) as page:
+    page.evaluate("TRIP_STOP_MS = 3000; TRIP_MERGE_MS = 60000")
+    page.click("#btnConnect"); wait(page, "document.getElementById('status').textContent.includes('Connected')")
+    m = mlog(page)
+    check("Adapter: init ATZ=ELM327 v2.2" in m and "proto=" in m and " in " in m, "adapter init logged in one short line: " + [x for x in m.split(" | ") if x.startswith("Adapter: init")][0][:110])
+    wait(page, "document.getElementById('status').textContent.includes('trip running')", 20000); page.wait_for_timeout(1500)
+    check("Engine: start → running" in mlog(page) or "Engine: " in mlog(page), "first engine state logged")
+    page.evaluate("__mock.engine = false"); wait(page, "document.getElementById('status').textContent.includes('paused')", 30000)
+    m = mlog(page)
+    check("Engine: running → off (rpm 0; rpm<=300; trip open)" in m, "running → off logged with rpm and the rule")
+    check("Trip: engine off > 3 s: trip paused" in m, "trip pause logged")
+    wait(page, "loopD.next > 15000", 40000); page.wait_for_timeout(300)
+    check(any(x.startswith("Loop: engine off:") and "polls in" in x for x in mlog(page).split(" | ")), "loop poll rate while off logged: " + [x for x in mlog(page).split(" | ") if x.startswith("Loop:")][0][:100])
+    for i in range(30): page.evaluate("cmd('01FF').catch(()=>{})")                       # unsupported PID: the mock answers NO DATA
+    page.wait_for_timeout(800)
+    nd = [x for x in mlog(page).split(" | ") if x.startswith("Adapter:") and "NO DATA" in x]
+    sup = page.evaluate("diagRate.get('NO DATA').n")
+    check(len(nd) <= 1 and sup >= 30, f"30+ NO DATA replies -> at most one log line, the rest counted: {nd[:1]} suppressed {sup}")
+    page.evaluate("__mock.engine = true"); wait(page, "document.getElementById('status').textContent.includes('trip running')", 30000)
+    m = mlog(page)
+    check("Engine: off → running" in m and "trip paused" in m and "Trip: engine restarted after" in m, "off → running logged with trip state, restart merge logged")
+    check(len(page.evaluate("JSON.parse(localStorage.getItem('kobd_motionLog'))")) < 60, "a drive with one stop stays well under the 200-line cap")
+    check(not page.errors, "no JS errors" + ("" if not page.errors else ": " + "; ".join(page.errors)))
+print("OK2")

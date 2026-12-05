@@ -909,7 +909,17 @@ function log(s){ const p=$('log'); p.textContent += s + '\n'; if (p.textContent.
 // v6.7.5-diag: observation-only diagnostic log (Log tab + kobd_motionLog, last 80). Used to match a recording gap to connection, permission, focus and wake-lock events.
 const pageState = () => 'page ' + document.visibilityState + ', focus ' + (document.hasFocus() ? 'yes' : 'no');
 let diagBusy = false;                                                       // true from the Connect tap until the connection is up or has failed
-function diagLog(tag, m){ try{ log(tag + ': ' + m); }catch{} try{ const l = store.get('motionLog', []); l.push({t: new Date().toISOString(), m: tag + ': ' + m}); store.set('motionLog', l.slice(-80)); }catch{} }
+function diagLog(tag, m){ try{ log(tag + ': ' + m); }catch{} try{ const l = store.get('motionLog', []); l.push({t: new Date().toISOString(), m: tag + ': ' + m}); store.set('motionLog', l.slice(-200)); }catch{} }
+// Adapter trouble replies, one line per kind per minute (the rest are counted in "+N more"), and engine / loop-rate tracking. Observation only.
+const TROUBLE = /NO DATA|CAN ERROR|STOPPED|BUS INIT|UNABLE TO CONNECT|BUS BUSY|BUFFER FULL|FB ERROR|DATA ERROR|ACT ALERT|LV RESET|SEARCHING|^\?$/im;
+const diagRate = new Map(); let engState = null, engSince = 0; const loopD = {n: 0, t0: 0, nullRpm: 0, next: 0};
+function diagTrouble(c, what){ const k = what.slice(0, 14), now = Date.now(), r = diagRate.get(k) || {t: 0, n: 0};
+  if (now - r.t < 60000){ r.n++; diagRate.set(k, r); return; }
+  diagLog('Adapter', c.slice(0, 8) + ' → ' + what.slice(0, 30) + (engState ? ' [engine ' + engState + ']' : '') + (r.n ? ' (+' + r.n + ' more in the last min)' : '')); diagRate.set(k, {t: now, n: 0}); }
+function diagLoop(){ const now = Date.now(); loopD.n++; if (latest.rpm == null) loopD.nullRpm++;
+  if (engState !== 'off' || !loopD.next || now - loopD.t0 < loopD.next) return;
+  const sec = (now - loopD.t0) / 1000; diagLog('Loop', 'engine off: ' + loopD.n + ' polls in ' + Math.round(sec) + ' s (' + (sec / Math.max(1, loopD.n)).toFixed(1) + ' s each), rpm unread ' + loopD.nullRpm);
+  loopD.n = 0; loopD.nullRpm = 0; loopD.t0 = now; loopD.next = loopD.next === 15000 ? 45000 : 300000; }
 (function permWatch(){ try{ if (!navigator.permissions || !navigator.permissions.query) return;
   for (const n of ['geolocation', 'accelerometer', 'gyroscope']) navigator.permissions.query({name: n}).then(p => { diagLog('Permission', n + ' is ' + p.state + ' at page load'); p.addEventListener('change', () => diagLog('Permission', n + ' changed to ' + p.state + ' (' + pageState() + ')')); }).catch(() => {}); }catch{} })();
 function setStatus(txt, state){ $('status').textContent = txt; $('dot').className = 'dot ' + (state||''); }
@@ -939,7 +949,8 @@ let cmdChain = Promise.resolve();
 function cmd(c, timeout){
   const run = async ()=>{
     await writer.write(enc.encode(c + '\r'));
-    const raw = await readUntilPrompt(timeout);
+    let raw; try{ raw = await readUntilPrompt(timeout); }catch(e){ if (!/port closed/.test(e.message)) diagTrouble(c, e.message); throw e; }
+    { const m = raw.match(TROUBLE) ; if (m && !/^ATZ$/.test(c)) diagTrouble(c, m[0].toUpperCase() === 'SEARCHING' ? 'SEARCHING (protocol search)' : (raw.split(/[\r\n]+/).map(l=>l.trim()).find(l=>TROUBLE.test(l)) || m[0])); }
     return raw.split(/[\r\n]+/).map(l=>l.trim()).filter(l=>l && l!==c && !/^SEARCHING/i.test(l));
   };
   const p = cmdChain.then(run, run); cmdChain = p.catch(()=>{}); return p;
@@ -949,14 +960,15 @@ let atzSilent = false;
 async function initElm(){
   atzSilent = false;
   setStatus('Initialising…','busy');
+  const tInit = Date.now(), res = [];
   for (const c of ['ATZ','ATE0','ATL0','ATS0','ATH0','ATSP0']){
-    try { const r = await cmd(c, c==='ATZ'?5000:2500); log(c+' → '+r.join(' | ')); }
-    catch(e){ log(c+' → '+e.message); if (c==='ATZ'){ atzSilent = true; throw e; } }
+    try { const r = await cmd(c, c==='ATZ'?5000:2500); log(c+' → '+r.join(' | ')); res.push(c + '=' + r.join('|').slice(0, 14)); }
+    catch(e){ log(c+' → '+e.message); res.push(c + '=' + e.message); if (c==='ATZ'){ atzSilent = true; diagLog('Adapter', 'init failed at ATZ: ' + e.message); throw e; } }
   }
   const p = await cmd('0100', 8000); // first query triggers protocol search
-  log('0100 → '+p.join(' | '));
-  if (!p.some(l=>/^4100/i.test(l))) throw new Error('No reply from car ECU (is ignition on?)');
-  const proto = await cmd('ATDPN'); log('Protocol → '+proto.join(' '));
+  log('0100 → '+p.join(' | ')); res.push('0100=' + p.join('|').slice(0, 20));
+  if (!p.some(l=>/^4100/i.test(l))){ diagLog('Adapter', 'init: no 4100 reply: ' + res.join(' ')); throw new Error('No reply from car ECU (is ignition on?)'); }
+  const proto = await cmd('ATDPN'); log('Protocol → '+proto.join(' ')); diagLog('Adapter', 'init ' + res.join(' ') + ' proto=' + proto.join('').slice(0, 6) + ' in ' + ((Date.now() - tInit) / 1000).toFixed(1) + ' s');
 }
 
 // ---------- PIDs ----------
@@ -1611,6 +1623,7 @@ async function loop(){
   let tick = 0;
   while (running){
     try{
+      diagLoop();
       if (demo){ demoStep(); await new Promise(r=>setTimeout(r,250)); }
       else {
         for (const [name,p] of Object.entries(PIDS)){
@@ -1648,7 +1661,7 @@ async function loop(){
 // =====================================================================
 // HEALTH SCAN + LEARNING MODE
 // =====================================================================
-const APP_VERSION = '6.7.5-diag.1';
+const APP_VERSION = '6.7.5-diag.2';
 // confident decoders for standard mode-01 PIDs (anything else is stored as raw hex)
 const DEC = {
   '04':['Engine load','%',b=>b[0]*100/255], '05':['Coolant','°C',b=>tempC(b[0])], '0B':['Intake manifold pressure','kPa',b=>b[0]],
@@ -1862,19 +1875,22 @@ function endTrip(reason){
   log('Trip ended ('+reason+')');
 }
 function engineWatch(){
-  const on = (latest.rpm||0) > 300;
+  const on = (latest.rpm||0) > 300, stNow = on ? 'running' : 'off';
+  if (stNow !== engState){ const was = engState, rp = latest.rpm;
+    diagLog('Engine', (was || 'start') + ' → ' + stNow + ' (rpm ' + (rp == null ? 'unread' : Math.round(rp)) + '; ' + (on ? 'rpm>300' : rp == null ? 'no rpm reading counts as off' : 'rpm<=300') + '; trip ' + (tripOpen ? (tripPausedAt ? 'paused' : 'open') : 'none') + ')');
+    engState = stNow; engSince = Date.now(); loopD.n = 0; loopD.nullRpm = 0; loopD.t0 = Date.now(); loopD.next = on ? 0 : 15000; }
   if (on){
     offSince = null;
-    if (!tripOpen){ newTrip(); setStatus('Connected · trip running','on'); log('Engine on → new trip'); }
+    if (!tripOpen){ newTrip(); setStatus('Connected · trip running','on'); log('Engine on → new trip'); diagLog('Trip', 'new trip opened by the engine'); }
     else if (tripPausedAt){                                               // restart within the merge window: same trip, the stop stays in the log
       const st = tripStops[tripStops.length-1]; if (st) st.secs = Math.round((Date.now()-tripPausedAt)/1000);
-      log('Engine restarted after '+Math.round((Date.now()-tripPausedAt)/1000)+' s → same trip'); tripPausedAt = null; setStatus('Connected · trip running','on'); }
+      log('Engine restarted after '+Math.round((Date.now()-tripPausedAt)/1000)+' s → same trip'); diagLog('Trip', 'engine restarted after ' + Math.round((Date.now()-tripPausedAt)/1000) + ' s: same trip'); tripPausedAt = null; setStatus('Connected · trip running','on'); }
   } else if (tripOpen){
     offSince = offSince || Date.now();
     if (!tripPausedAt && Date.now() - offSince > TRIP_STOP_MS){
-      tripPausedAt = offSince; tripStops.push({t:new Date(offSince).toISOString(), secs:null}); log('Engine off → stop logged (a restart within '+Math.round(TRIP_MERGE_MS/60000)+' min continues this trip)');
+      tripPausedAt = offSince; tripStops.push({t:new Date(offSince).toISOString(), secs:null}); diagLog('Trip', 'engine off > ' + Math.round(TRIP_STOP_MS/1000) + ' s: trip paused'); log('Engine off → stop logged (a restart within '+Math.round(TRIP_MERGE_MS/60000)+' min continues this trip)');
       setStatus('Engine off · trip paused','on'); }
-    if (tripPausedAt && Date.now() - offSince > TRIP_MERGE_MS){ endTrip('engine off '+Math.round(TRIP_MERGE_MS/60000)+' min'); setStatus('Engine off · trip saved','on'); }
+    if (tripPausedAt && Date.now() - offSince > TRIP_MERGE_MS){ diagLog('Trip', 'engine off > ' + Math.round(TRIP_MERGE_MS/60000) + ' min: trip saved'); endTrip('engine off '+Math.round(TRIP_MERGE_MS/60000)+' min'); setStatus('Engine off · trip saved','on'); }
   }
 }
 
