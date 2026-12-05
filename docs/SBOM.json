@@ -2,7 +2,7 @@
   "format": "Kodiaq OBD software bill of materials",
   "version": 1,
   "generated": "2026-12-02",
-  "app": "Kodiaq OBD 6.7.4",
+  "app": "Kodiaq OBD 6.7.5-diag.1",
   "note": "Hashes are checked by tools/release_gate.py. After an intentional change to a listed file run: python3 tools/release_gate.py --update-sbom, and review the diff.",
   "components": [
     {

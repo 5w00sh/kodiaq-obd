@@ -40,6 +40,7 @@ python3 test_v612.py
 python3 test_v613.py
 python3 test_overlimit.py
 python3 test_road.py
+python3 test_motion_diag.py
 python3 test_map.py
 python3 test_v617.py
 python3 test_storage.py

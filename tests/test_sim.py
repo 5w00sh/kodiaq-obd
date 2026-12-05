@@ -8,8 +8,8 @@ def raw(page, key): return page.evaluate(f"localStorage.getItem('{key}')")
 def ls(page, key): return json.loads(raw(page, key) or "null")
 def wait(page, expr, t=60000): page.wait_for_function(expr, timeout=t)
 def txt(page, sel): return " ".join(page.inner_text(sel).split())
-def real_snapshot(page):      # every real (non-sim) key except pure UI prefs
-    return page.evaluate("Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('kobd_') && !k.startsWith('kobd_sim_') && !['kobd_tab','kobd_splashDay','kobd_themeMode'].includes(k)).sort().map(k => [k, localStorage.getItem(k)]))")
+def real_snapshot(page):      # every real (non-sim) key except pure UI prefs and the diagnostic log (appended on every page load)
+    return page.evaluate("Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('kobd_') && !k.startsWith('kobd_sim_') && !['kobd_tab','kobd_splashDay','kobd_themeMode','kobd_motionLog'].includes(k)).sort().map(k => [k, localStorage.getItem(k)]))")
 def enter_sim(page):
     page.evaluate("sessionStorage.setItem('kobd_simMode', '1')"); page.reload(); page.wait_for_timeout(500)
 def go(page, scen, rate, **js):
