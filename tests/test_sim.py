@@ -84,12 +84,11 @@ with app(viewport=(412, 915), mock=False) as page:
     page.click("#btnStop"); page.wait_for_timeout(400)
 
     # --- 7. engine stop / restart ---
-    n0 = page.inner_text("#log").count("→ new trip"); go(page, "restart", 60, TRIP_MERGE_MS=150000)
+    n0 = len(ls(page, "kobd_sim_trips") or []); go(page, "restart", 60, TRIP_MERGE_MS=150000)
     wait(page, "document.getElementById('log').textContent.includes('same trip')", 60000)
     wait(page, "document.getElementById('status').textContent.includes('trip saved')", 60000)
     trips = ls(page, "kobd_sim_trips"); t2 = trips[-1]
-    log = page.inner_text("#log")
-    check(log.count("→ new trip") - n0 == 1 and len(t2["stops"]) == 2, f"stop/restart: one trip, two stops logged ({len(t2['stops'])}), restart merged")
+    check(len(trips) - n0 == 1 and len(t2["stops"]) == 2, f"stop/restart: one trip, two stops logged ({len(t2['stops'])}), restart merged")
     page.click("#btnStop"); page.wait_for_timeout(400)
 
     # --- 8. adapter asleep ---
