@@ -52,6 +52,16 @@ with app(motion={"rate": 50}, gps=GPS, permissions=PERM) as page:
     page.evaluate("__mock.engine = true"); wait(page, "document.getElementById('status').textContent.includes('trip running')", 30000)
     m = mlog(page)
     check("Engine: off → running" in m and "trip paused" in m and "Trip: engine restarted after" in m, "off → running logged with trip state, restart merge logged")
-    check(len(page.evaluate("JSON.parse(localStorage.getItem('kobd_motionLog'))")) < 60, "a drive with one stop stays well under the 200-line cap")
+    check(len(page.evaluate("JSON.parse(localStorage.getItem('kobd_motionLog'))")) < 60, "a drive with one stop stays well under the 300-line cap")
     check(not page.errors, "no JS errors" + ("" if not page.errors else ": " + "; ".join(page.errors)))
 print("OK2")
+
+# ---------- the diagnostic log is part of the full backup ----------
+with app(motion={"rate": 50}, gps=GPS, permissions=PERM) as page:
+    page.evaluate("diagLog('Test', 'backup probe')")
+    b = page.evaluate("RoadStore.open().then(()=>RoadStore.backup()).then(b=>({has: 'kobd_motionLog' in b.settings, n: JSON.parse(b.settings.kobd_motionLog||'[]').length, bytes: (b.settings.kobd_motionLog||'').length}))")
+    check(b["has"] and b["n"] >= 1, f"full backup (RoadStore.backup) includes kobd_motionLog: {b['n']} entries, {b['bytes']} bytes")
+    page.evaluate("for (let i = 0; i < 400; i++) diagLog('Test', 'line ' + i + ' padding padding padding padding')")
+    n = page.evaluate("JSON.parse(localStorage.getItem('kobd_motionLog')).length"); sz = page.evaluate("localStorage.getItem('kobd_motionLog').length")
+    check(n == 300 and sz < 60000, f"cap is 300 entries ({n}), about {sz // 1024} KB at ~90-character lines")
+print("OK3")

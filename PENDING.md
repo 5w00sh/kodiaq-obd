@@ -16,7 +16,7 @@ Branch `release/v6.7.5-diag` = production 6.7.4 (`origin/main`, tag `production-
 
 ### Done
 - diag.1 (`bc057ae`): Car tab "Motion sensor" line; log of devicemotion listener attach/detach/silence/resume, Web Serial tap/chooser/open/ready/stop/errors/port events, page visibility/focus/freeze/resume, wake lock, geolocation/accelerometer/gyroscope permission state. Log tab + `kobd_motionLog`.
-- diag.2: engine running/off transitions with the rpm reading and the rule (rpm>300 / rpm<=300 / no reading counts as off) and trip state; adapter trouble replies (NO DATA, CAN ERROR, STOPPED, BUS INIT, UNABLE TO CONNECT, ?, SEARCHING, timeouts) one line per kind per minute with a suppressed count; one-line adapter init summary; main-loop poll rate while the engine is off (after 15 s, 60 s, then every 5 min). Log cap 200. No behaviour change.
+- diag.2: engine running/off transitions with the rpm reading and the rule (rpm>300 / rpm<=300 / no reading counts as off) and trip state; adapter trouble replies (NO DATA, CAN ERROR, STOPPED, BUS INIT, UNABLE TO CONNECT, ?, SEARCHING, timeouts) one line per kind per minute with a suppressed count; one-line adapter init summary; main-loop poll rate while the engine is off (after 15 s, 60 s, then every 5 min). Log cap 300 entries (about 25-35 KB in localStorage). No behaviour change.
 - Cache name `kodiaq-obd-v40` (v33/v34 were used by unreleased dev lines; production is v32). The 6.8.0 release must use v41 or higher.
 - Bench result (localhost simulator, 10 min, screen on): 60 events/s, 0 null, no silence while visible and focused. The listener is fine at rest; the morning loss needs a real-drive trigger.
 
@@ -41,3 +41,7 @@ Branch `release/v6.7.5-diag` = production 6.7.4 (`origin/main`, tag `production-
 4. Return, start the engine, drive about 10 minutes. Note whether the app returned to "trip running" (and when), or stayed on "engine off".
 5. Stop, then copy the Car tab diagnostic line and the Log tab. Check for: `Engine: running -> off` and `off -> running` with rpm and rule, `Adapter:` trouble lines (NO DATA, CAN ERROR, BUS INIT, SEARCHING, timeout) around the restart, `Loop:` poll counts while off, `Motion:` silence/resume, `Page:`/`Wake lock:`/`Serial:` events, and whether any adapter re-init happened (there is none after Connect in this version).
 6. Pass = the log lets the loss or the stuck "engine off" be matched to a cause. Do not paste the log anywhere public without checking it for locations.
+
+### Tooling to-do (owner, 5 Dec 2026)
+- [ ] `tools/release_gate.py` must save the output of `tests/run.sh`, `tests/run-metric.sh` and `tools/verify_deploy.py` (for example to `tests/out/gate-<time>/*.log`) and print the path and the first failing line, so a gate failure names the test. Today it records only the exit code ("FAIL Imperial suite [exit 1]"), which is why the 5 Dec failure (test_sim "stop/restart", a capped on-screen log) could not be named from the gate log.
+- Diagnostic log in the full backup: `kobd_motionLog` is included (RoadStore.backup saves every `kobd_*` key); it holds timestamps and event text, no coordinates.

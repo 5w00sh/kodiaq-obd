@@ -906,10 +906,10 @@ const supported = SIM || 'serial' in navigator;
 if (!supported) $('nosupport').style.display = 'block';
 
 function log(s){ const p=$('log'); p.textContent += s + '\n'; if (p.textContent.length>8000) p.textContent=p.textContent.slice(-6000); p.scrollTop=p.scrollHeight; }
-// v6.7.5-diag: observation-only diagnostic log (Log tab + kobd_motionLog, last 80). Used to match a recording gap to connection, permission, focus and wake-lock events.
+// v6.7.5-diag: observation-only diagnostic log (Log tab + kobd_motionLog, last 300). Used to match a recording gap to connection, permission, focus and wake-lock events.
 const pageState = () => 'page ' + document.visibilityState + ', focus ' + (document.hasFocus() ? 'yes' : 'no');
 let diagBusy = false;                                                       // true from the Connect tap until the connection is up or has failed
-function diagLog(tag, m){ try{ log(tag + ': ' + m); }catch{} try{ const l = store.get('motionLog', []); l.push({t: new Date().toISOString(), m: tag + ': ' + m}); store.set('motionLog', l.slice(-200)); }catch{} }
+function diagLog(tag, m){ try{ log(tag + ': ' + m); }catch{} try{ const l = store.get('motionLog', []); l.push({t: new Date().toISOString(), m: tag + ': ' + m}); store.set('motionLog', l.slice(-300)); }catch{} }
 // Adapter trouble replies, one line per kind per minute (the rest are counted in "+N more"), and engine / loop-rate tracking. Observation only.
 const TROUBLE = /NO DATA|CAN ERROR|STOPPED|BUS INIT|UNABLE TO CONNECT|BUS BUSY|BUFFER FULL|FB ERROR|DATA ERROR|ACT ALERT|LV RESET|SEARCHING|^\?$/im;
 const diagRate = new Map(); let engState = null, engSince = 0; const loopD = {n: 0, t0: 0, nullRpm: 0, next: 0};
