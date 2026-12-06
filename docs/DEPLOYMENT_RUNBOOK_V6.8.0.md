@@ -16,9 +16,9 @@ Production today: GitHub Pages "deploy from branch main, / (root)", `main` = v6.
 ## 2. Release commit (version identity; no feature change)
 On a fresh branch from the verified candidate:
 ```
-sed -i "s/APP_VERSION = '6.8.0-dev.1'/APP_VERSION = '6.8.0'/" index.html
-sed -i 's/kodiaq-obd-v35/kodiaq-obd-v36/' sw.js                       # cache name must change with every version
-sed -i 's/Kodiaq OBD 6.8.0-dev.1/Kodiaq OBD 6.8.0/' docs/SBOM.json
+sed -i "s/APP_VERSION = '6.8.0-dev.2'/APP_VERSION = '6.8.0'/" index.html
+sed -i 's/kodiaq-obd-v36/kodiaq-obd-v41/' sw.js                       # cache name must change with every version AND be higher than every name ever deployed or used by a branch: v40 is the 6.7.5-diag build on main, v33-v35 are dev lines, so the 6.8.0 release uses v41 or higher
+sed -i 's/Kodiaq OBD 6.8.0-dev.2/Kodiaq OBD 6.8.0/' docs/SBOM.json
 git diff --stat      # expect exactly index.html, sw.js, docs/SBOM.json
 ```
 Then repeat gate 2 (the version/cache change is a code change: one more VERIFIED release run is justified), tag `v6.8.0-release`.

@@ -58,5 +58,16 @@ A local audit of a real private v6.7.2 export (kept OUTSIDE this repo; only aggr
 
 **Acceptance criteria for items 1 and 2 (owner, 2 Dec 2026):** (a) after privacy filtering, the exported journey count, row count and time boundaries (start, end, duration) are RECOMPUTED from the exported rows; (b) the original recorded count is kept as a separate field (`recorded`) so the two are never confused; (c) the reason for an interruption is recorded where it can be detected (engine off, OBD disconnect, screen off, app suspended, GPS lost); (d) regression tests with synthetic data and a synthetic private zone prove that distance, fuel and map paths never bridge an excluded or unobserved interval. All four are backlog items unless an investigation finds a release-blocking defect.
 
+## Roadmap only (owner, 5 Dec 2026; do not build yet)
+- **Repeat-segment comparison.** Automatically match repeat passes of the same stretch (for example one motorway section between two junctions, both directions) and compare roughness by direction and over time, speed-matched. Builds on the stable segment ids and speed-normalised scoring of Stage 3; gap/backfill rows (fix 1) and `touched` rows must be excluded.
+- **KOD-TRIP-001 - Long-trip readiness (target August 2027; roadmap only, no code).** Scenario: Bristol to Kraków, about 1,100 miles each way, overnight stops, Eurotunnel or ferry, fuel bought in EUR and PLN. Needs:
+  1. Background recording (**KOD-NATIVE-001**: background recording through a native foreground service, so recording and the adapter link survive the screen off and the app in the background; the full proposal is kept in private notes outside this repo).
+  2. Self-waking adapter: reconnect to the OBD adapter without the app in the foreground, after engine-off and after overnight sleep.
+  3. Storage cap review: the road-data cap is 50 MB (`o.CAP`); the oldest trip goes first, so a round trip could push out the outbound leg. Check the real MB per hour first, then decide the cap and the eviction rule (never evict a trip from a still-open long trip). Note the code archives the evicted trip (v6.2.0) while the Settings note still says "deleted first": reconcile the wording. The journey archive itself has no cap, so the real limit on a long trip is the browser quota. Add a `navigator.storage.estimate()` pre-check with an early warning (for example below 20% free or under 500 MB), and a pre-trip "back up and free space" prompt.
+  4. Multi-currency fuel: EUR/PLN fills in the ledger, rate and its date stored with each fill, no silent conversion (see docs/INTERNATIONALISATION_AND_CURRENCY.md).
+  5. Trip-merge rules across overnight stops: the merge window is 10 min (`TRIP_MERGE_MS`) and a stop is logged after 30 s (`TRIP_STOP_MS`), so an overnight stop saves a separate trip. Decide whether to link trips into a named multi-day journey (manual or rule-based) without widening the 10 min merge window.
+  6. Android Auto focus test: audio focus, screen and notification behaviour while recording, on the Pixel.
+  7. Phone heat and power: sustained GPS + motion sensors on a charger in a hot cabin; measure temperature, battery drain and throttling over a 10 h day.
+
 ## Parked ideas (don't build unless asked)
 - Climate/A-C cost test; Service & parts log with baseline resets + DVSA MOT history; live mirroring to a second screen.
