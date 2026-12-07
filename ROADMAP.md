@@ -68,6 +68,46 @@ A local audit of a real private v6.7.2 export (kept OUTSIDE this repo; only aggr
   5. Trip-merge rules across overnight stops: the merge window is 10 min (`TRIP_MERGE_MS`) and a stop is logged after 30 s (`TRIP_STOP_MS`), so an overnight stop saves a separate trip. Decide whether to link trips into a named multi-day journey (manual or rule-based) without widening the 10 min merge window.
   6. Android Auto focus test: audio focus, screen and notification behaviour while recording, on the Pixel.
   7. Phone heat and power: sustained GPS + motion sensors on a charger in a hot cabin; measure temperature, battery drain and throttling over a 10 h day.
+- **KOD-ACOUSTIC-001 - Acoustic features (research spike; roadmap only, no code).** On-device sound FEATURES only, never stored or transmitted audio: tyre/road noise for surface type, speed-linked hum for wheel bearings, brake squeal. Needs background recording (KOD-NATIVE-001). Privacy rules, all required: no raw audio is kept or sent (features only, computed and discarded on the device); a clear on-screen indicator while the microphone is listening; off by default, opt-in per device. Spike question to answer first: can the features be told apart from cabin, music and wind noise on the Pixel at all.
+- **Centre of gravity: not feasible from a phone** (one phone in the cabin cannot separate it from suspension, tyre and load effects). Possible minor option only: a "load/roll indicator" (roll angle and its change with load), recorded under KOD-VIZ-001 as a minor option..
+- **KOD-MAINT-001 - Maintenance intelligence (roadmap only, no code).** Service and parts log: brakes first, then tyres, service, battery. Odometer auto-filled from OBD (stored in km, always shown in miles). Wear checks with forecast miles and date to the limit. Link to harsh braking (the G-force data of Stage 3). Upcoming-costs view against the owner's service and tyre funds. Import from the owner's Kodiaq Brake Log sheet (CSV). Value medium-high; no dependency on native background recording.
+- **KOD-VIZ-001 - Driving intelligence maps (roadmap only, no code).** (a) Harmony map: the route coloured by driving smoothness, kept separate from road roughness (different cause, different layer, never merged into one score). (b) G-force friction-circle plot (longitudinal vs lateral g). (c) Efficient zone map: an rpm x engine-load grid coloured by fuel use, with time spent overlaid and a confidence value per cell. Data gap: engine load is not saved per second (the stored road-row columns are `t, lat, lon, acc, speed, rpm, n, vRms, vPp, jerkMax, rollRms, pitchRms, yawRms, gx, gy, gz, touched`), so (c) needs a new per-second field first. Value: (c) medium, (a) and (b) low. Minor option: a load/roll indicator (see the centre-of-gravity note above).
+- **KOD-UX-001 - Wording and small UX pass (roadmap only, no code; queued after the diag drive, fixes 2-5 and the KOD-NATIVE-001 decision).** Text and labels only; behaviour, thresholds, storage and scoring stay unchanged. The strings below are the owner's ILLUSTRATIVE examples: when this is built, map each to the app's actual string and screen, keep the app's current units and thresholds, and do not copy the example numbers into code unchecked.
+  1. DPF: show "Exhaust filter X% full. It cleans itself on a steady 15-20 min run at 50+ mph."; during regeneration "Filter cleaning now. Avoid switching off for about 10 minutes if you can." (overlaps the v6.7.4 C34 DPF wording: reconcile, do not duplicate).
+  2. AdBlue (experimental): "Estimate only, may be wrong. Check the dashboard reading."
+  3. Battery: state the condition with the number: "X V with key on (loads running)" versus "X V after 4+ hours off (12.4 V+ is good)".
+  4. Expected mpg: append "(unloaded, no trailer, current temp)".
+  5. Eco score: say it is compared with similar trips (length, start temperature, urban or motorway). Needs the comparison to really work that way; if the score does not do this today, the wording must describe what it does, not what we would like.
+  6. Connection loss: "No data for 5 s. Adapter may be asleep. Press its button." (the 5 s must match the real timeout).
+  7. Storage note: "When full, the oldest trips move to the archive. Nothing is deleted." Matches the evict() archive behaviour; also fixes the Settings note that still says "deleted first" (same item as KOD-TRIP-001 point 3).
+  8. Every health or anomaly screen: "Not a diagnosis or fault code. A pattern worth a check at your next service."
+  9. Every reading shows its unit and a confidence badge: Measured / Derived / Experimental. Needs one agreed classification per reading first (decoders for AdBlue, gear and charge-air are already marked experimental); no reading is labelled Measured unless it comes straight from an OBD PID or sensor.
+  Acceptance: strings reviewed by the owner, existing tests unchanged except for text assertions, full gate green, no change to any stored value or calculation.
+
+## Priority view, 6 Dec 2026
+Value and effort are judgements from the repo docs, not measurements. Order is gate-first: nothing starts before what it depends on.
+
+| # | Item | Value | Effort | Depends on |
+|---|---|---|---|---|
+| 1 | Deploy 6.7.5-diag.2 (diagnostics only) | High | Low | Full gate green and the owner's "deploy" |
+| 2 | One real drive on 6.7.5-diag.2: covers the v6.7.3/v6.7.4 acceptance on the Pixel with the Kodiaq AND the diagnostic test | High: unblocks everything | Low (owner time) | 1 |
+| 3 | Private proximity points file (6.8.0 release blocker) | High | Low-medium | A real full backup |
+| 4 | Fix 1: road gaps with reasons and flagged backfill rows | High | Medium | 2 |
+| 5 | Fixes 2-5 and the fuel "missing" handling (regen settle, PID 7A and units, monitors, roadName) | Medium | Medium | 2 |
+| 6 | **KOD-MAINT-001** maintenance intelligence | Medium-high | Medium | none on native; brake-wear forecast uses the existing odometer and G-force data |
+| 7 | Ledger/fills/settings backup and restore (release blocker) | High | Medium | none |
+| 8 | 6.8.0 closure and release (GUI, runbook, physical acceptance) | High | Medium | 3, 4, 5, 7 |
+| 9 | KOD-NATIVE-001 sideload prototype | Very high | High | 2, 5, adapter wake bench test |
+| 9a | KOD-UX-001 wording and small UX pass (no behaviour change) | Medium | Low-medium | 2, 5 and the KOD-NATIVE-001 decision (9) |
+| 10 | KOD-TRIP-001 (August 2027) | High, dated | Medium-high | 9; storage pre-check and currency work can start earlier |
+| 11 | Real-data audit backlog items 3-7 | Medium-high | High | 4 |
+| 12 | Repeat-segment comparison | Medium | Medium | 11 |
+| 13 | KOD-VIZ-001 (c) efficient zone map | Medium | Medium | A per-second engine-load field |
+| 14 | KOD-ACOUSTIC-001 spike | Speculative | Medium | 9 and a privacy design |
+| 15 | KOD-VIZ-001 (a), (b), load/roll indicator | Low | Low | 11 for (a) |
+| 16 | Parked ideas | Low | Varies | none |
+
+Note: KOD-MAINT-001 sits before the 6.8.0 release only in the working order; it is not a 6.8.0 release gate.
 
 ## Parked ideas (don't build unless asked)
 - Climate/A-C cost test; Service & parts log with baseline resets + DVSA MOT history; live mirroring to a second screen.
