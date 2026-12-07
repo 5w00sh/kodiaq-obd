@@ -10,6 +10,9 @@ Web Serial (Bluetooth SPP) in Chrome on Android. Offline via `sw.js`. Own git re
 - The Drive tab must fit with NO scrolling at 412x915, 915x412, 800x1280, 1280x800 and the system-bar sizes 800x1100, 1280x700, 412x840, 360x690, 760x320 (tests/test_layouts.py enforces it).
 - Network calls only where a stage explicitly allows them (Stage 2: Overpass + Open-Meteo, no keys); GPS routes and motion data stay on the device.
 
+## V2 is a separate, active line (STANDING RULE, owner, 7 Dec 2026)
+`~/kodiaq-obd-v2` (`5w00sh/kodiaq-obd-v2`) is an active, separate development line for road intelligence (journey archive, CSV import, All Journeys Map, direction-aware segments, defect/speed-bump classification, authority lookup, council reporting). It is not parked or abandoned. From V1 sessions: never modify, commit, bundle, branch, archive or change Pages for V2. Read-only references only, and only when the owner asks. V1/V2 parity and any porting of features are decided by the owner case by case.
+
 ## The car (from real logs, 26 Nov 2026)
 - 2023 Skoda Kodiaq SE 2.0 TDI 150 DSG 4x4 (diesel). Adapter: Vgate iCar2 BT3.0, `ATZ` replies "ELM327 v2.2". Bluetooth Classic SPP only.
 - `ATDPN` replies "A6" (ISO 15765-4 CAN 11-bit 500k).
