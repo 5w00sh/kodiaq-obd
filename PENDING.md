@@ -21,7 +21,7 @@ Branch `release/v6.7.5-diag` = production 6.7.4 (`origin/main`, tag `production-
 - Bench result (localhost simulator, 10 min, screen on): 60 events/s, 0 null, no silence while visible and focused. The listener is fine at rest; the morning loss needs a real-drive trigger.
 
 ### Running / still to do before deploy
-- [ ] `tools/release_gate.py --base origin/main --full` fully green on the final tree (privacy proximity stays INCOMPLETE until points.csv exists; that is a 6.8.0 blocker, see the 6.8.0 branch).
+- [x] `tools/release_gate.py --base origin/main --full` on 4ec05b2, 6 Dec 2026: 31 passed, 0 failed, 1 incomplete (the accepted private-points proximity check, KODIAQ_PRIVATE_POINTS not set); Imperial and Metric suites, rehearsal and privacy audit (20 private terms loaded) all PASS; exit 2 = INCOMPLETE as expected, not a pass of the proximity check. Log (gate output; per-test run.sh output is summarised there, not captured line by line): `~/kodiaq-gate-logs/release-gate-v6.7.5-diag.2-4ec05b2-2026-12-06.log`. Not deployed: waits for the owner's "deploy".
 - [ ] Owner says "deploy"; then push `release/v6.7.5-diag` to `main` and push tag `production-6.7.4`; confirm the live site serves 6.7.5-diag.2 and cache v40.
 
 ### Test and tooling changes made only to keep the gate green (each is a consequence of the new diagnostic key `kobd_motionLog`, written on page load and while connected)
