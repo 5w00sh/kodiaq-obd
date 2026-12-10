@@ -127,9 +127,9 @@
       const pid = parseInt(m[1], 16), sp = mock.speedKmh(), rpm = mock.rpm();
       const head = '41' + m[1];
       if (pid % 0x20 === 0) {
-        if (pid === 0) return ['4100981B8013', '410098180001'];       // verbatim from the real car
+        if (pid === 0) return mock.gearboxFirst ? ['410098180001', '4100981B8013'] : ['4100981B8013', '410098180001'];       // verbatim from the real car
         const l1 = hexb(...mask(pid, SUP)), l2 = hexb(...mask(pid, SUP2));
-        return SUP.some(p => p > pid && p <= pid + 0x20) ? [head + l1, head + l2] : [head + l1];
+        return SUP.some(p => p > pid && p <= pid + 0x20) ? (mock.gearboxFirst ? [head + l2, head + l1] : [head + l1, head + l2]) : [head + l1];
       }
       if (!SUP.includes(pid)) return ['NO DATA'];
       if (LONG[pid]) return [...isoTp(pid, longData(pid)), ...isoTp(pid, Array(LONG[pid]).fill(0xEE))];   // engine ECU first, gearbox ECU's own multi-frame reply second

@@ -100,3 +100,6 @@ Branch `fix/fill-receipt-entry` from `main` c9dbfeb (v6.7.2). Cache `kodiaq-obd-
 - **Real-data audit (2 Dec 2026):** no release-blocking defect found (distance and fuel integration skip unobserved intervals over about 10 s, road analytics restarts after 6 s, the map does not join rows more than 20 s or 500 m apart; the export header count is not recomputed after privacy filtering, which is a metadata issue only). Seven backlog items, with the owner's acceptance criteria, are in ROADMAP.md "Real-data audit backlog" and MASTER_SPEC section 15.
 - **Next:** owner approval to deploy (squashed single commit of the final tree onto `main`, per the deployment decision above), then smoke-test the live site; keep the rollback target `c9dbfeb`.
 
+
+## 6.7.5-diag.3: road export columns (10 Dec 2026)
+CSV and JSON road exports gain two columns at the end: `motion` (empty, or `unavailable`) and `reason` (`unfocused` | `hidden` | `none`). Rows with `motion=unavailable` have `n = 0` and empty motion values; analysis must not count them. V2's reader was not checked against these columns.

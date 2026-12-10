@@ -24,7 +24,7 @@ with app(motion={"rate": 50}, gps=GPS, permissions=PERM) as page:
     page.evaluate("__motion.running = true"); wait(page, "!RR.diag.silent", 15000)
     check("Motion: events resumed after" in mlog(page), "resume logged")
     page.evaluate("window.dispatchEvent(new Event('blur')); document.dispatchEvent(new Event('freeze')); document.dispatchEvent(new Event('resume')); window.dispatchEvent(new Event('focus'))"); page.wait_for_timeout(300)
-    m = mlog(page); check("Page: blur" in m and "Page: freeze" in m and "Page: resume" in m and "Page: focus" in m, "page blur/freeze/resume/focus logged while connected")
+    m = mlog(page); check("Page: freeze" in m and "Page: resume" in m and "Page: blur" not in m, "page freeze/resume logged while connected; focus is logged as a state change (test_recorder_gaps.py)")
     page.click("#btnStop"); page.wait_for_timeout(1500)
     m = mlog(page); check("Serial: stop: Stopped" in m and "listener detached: not connected" in m, "Stop: stop reason and listener detach logged")
     check(not page.errors, "no JS errors" + ("" if not page.errors else ": " + "; ".join(page.errors)))

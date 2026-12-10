@@ -7,6 +7,7 @@
 Usage: verify_deploy.py OLD_COMMIT [V2_REPO]   (NEW build = this working tree). Set ROLLBACK_REF=<branch/commit> to also prove a phone that already upgraded can fall back to that build without losing data. Nothing is pushed or deployed."""
 import sys, os, shutil, subprocess, threading, http.server, hashlib, mimetypes, pathlib, tempfile, json, re, tarfile, io
 from playwright.sync_api import sync_playwright
+from rehearsal_compare import changed_keys
 REPO = pathlib.Path(__file__).resolve().parent.parent; OLD = sys.argv[1]; V2REPO = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else os.path.expanduser("~/kodiaq-obd-v2"))
 T = pathlib.Path(tempfile.mkdtemp()); ok = True
 def build_info(ref=None):
@@ -69,8 +70,8 @@ with sync_playwright() as p:
     # ---- deploy NEW V1 and update the way a phone does ----
     LIVE["v1"] = new1; toast = update_flow(v1, U1); new_ver = v1.evaluate("APP_VERSION"); check(new_ver != old_ver, f"V1 updated {old_ver} -> {new_ver} by refresh (update prompt shown: {toast})")
     snap1b = v1.evaluate(SNAP, "kobd_road")
-    changed = {k: (snap1["ls"][k][:40], snap1b["ls"].get(k, None) and snap1b["ls"][k][:40]) for k in snap1["ls"] if snap1b["ls"].get(k) != snap1["ls"][k]}
-    check(not changed, f"EVERY existing V1 setting, calibration, trip, fill, learning and scan key is byte-identical after the update ({len(snap1['ls'])} keys)" + ("" if not changed else f": CHANGED {changed}"))
+    changed = {k: (snap1["ls"][k][:40], snap1b["ls"].get(k, None) and snap1b["ls"][k][:40]) for k in changed_keys(snap1["ls"], snap1b["ls"])}
+    check(not changed, f"EVERY existing V1 setting, calibration, trip, fill, learning and scan key is byte-identical after the update, the diagnostic log append-only ({len(snap1['ls'])} keys)" + ("" if not changed else f": CHANGED {changed}"))
     added = sorted(k for k in set(snap1b["ls"]) - set(snap1["ls"]) if k.startswith("kobd_")); check(set(added) <= {"kobd_outlineSeeded", "kobd_units", "kobd_calBase", "kobd_fillStarted", "kobd_fuelLog", "kobd_fuelLogMig", "kobd_obdCum", "kobd_motionLog"}, f"the only V1 keys the update adds (v6.7.3 fuel ledger: calBase, fuelLog, fuelLogMig, obdCum, fillStarted; v6.7.5-diag: motionLog, the diagnostic log): {added}")   # strict allow-list: any other new key fails
     check(snap1b["idbVersion"] == 3 and {"trips", "chunks", "noise", "archive", "archivedChunks", "archivedNoise", "sources", "profiles", "segments", "outlines", "reports", "register", "media"} <= set(snap1b["stores"]), f"road database upgraded v{snap1['idbVersion']} -> v{snap1b['idbVersion']}, additive stores present")
     check(all(json.dumps(snap1["idb"][n], sort_keys=True) == json.dumps(snap1b["idb"][n], sort_keys=True) for n in ("trips", "chunks", "noise")), "legacy road stores (trips, chunks, noise) are record-for-record identical after the migration")
@@ -106,7 +107,8 @@ with sync_playwright() as p:
         toast = update_flow(v1, U1); rb_ver = v1.evaluate("APP_VERSION"); snapR = v1.evaluate(SNAP, "kobd_road")
         RB_VER, RB_CACHE = build_info(RB); check(rb_ver == RB_VER and rb_ver != NEW_VER, f"V1 rolled back to {rb_ver} (the ref declares {RB_VER}) by refresh (update prompt: {toast})")
         check(snapR["idbVersion"] == 3, f"the road database stays at v{snapR['idbVersion']} (a rollback build must not need a downgrade)")
-        check({k: snapN["ls"][k] for k in snapN["ls"] if k.startswith("kobd_") and k != "kobd_tab"} == {k: snapR["ls"][k] for k in snapR["ls"] if k.startswith("kobd_") and k != "kobd_tab"}, "all V1 settings, calibration, trips, fills and scans are unchanged after the rollback")
+        bN, bR = ({k: v for k, v in s["ls"].items() if k.startswith("kobd_") and k != "kobd_tab"} for s in (snapN, snapR))
+        check(set(bN) == set(bR) and not changed_keys(bN, bR), f"all V1 settings, calibration, trips, fills and scans are unchanged after the rollback (diagnostic log append-only): {changed_keys(bN, bR)}")
         check(json.dumps(snapN["idb"], sort_keys=True) == json.dumps(snapR["idb"], sort_keys=True), "road recordings (trips, chunks, noise) are record-for-record identical after the rollback")
         r_st = v1.evaluate("({trips: store.get('trips', []).length, cal: store.get('cal'), roadOn: RR.on})"); r_st["rr"] = v1.evaluate("RR.trips().then(t => t.length)"); check(r_st == {"trips": 3, "cal": 1.043, "roadOn": True, "rr": 2}, f"the rolled-back app reads everything: {r_st}")
         v1.click('nav button[data-p="style"]'); v1.wait_for_timeout(400); check("46.1 mpg" in v1.inner_text("#p_style"), "Style tab shows the saved trips")

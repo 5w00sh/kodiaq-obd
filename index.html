@@ -145,9 +145,9 @@ function kobdCreateElm(){
       const pid = parseInt(m[1], 16), sp = mock.speedKmh(), rpm = mock.rpm();
       const head = '41' + m[1];
       if (pid % 0x20 === 0) {
-        if (pid === 0) return ['4100981B8013', '410098180001'];       // verbatim from the real car
+        if (pid === 0) return mock.gearboxFirst ? ['410098180001', '4100981B8013'] : ['4100981B8013', '410098180001'];       // verbatim from the real car
         const l1 = hexb(...mask(pid, SUP)), l2 = hexb(...mask(pid, SUP2));
-        return SUP.some(p => p > pid && p <= pid + 0x20) ? [head + l1, head + l2] : [head + l1];
+        return SUP.some(p => p > pid && p <= pid + 0x20) ? (mock.gearboxFirst ? [head + l2, head + l1] : [head + l1, head + l2]) : [head + l1];
       }
       if (!SUP.includes(pid)) return ['NO DATA'];
       if (LONG[pid]) return [...isoTp(pid, longData(pid)), ...isoTp(pid, Array(LONG[pid]).fill(0xEE))];   // engine ECU first, gearbox ECU's own multi-frame reply second
@@ -521,6 +521,8 @@ const KobdSim = SIM ? (function(){
   /* simulation banner: its own strip under the header; the tab area shrinks by --simh */
   #simBar{display:none;position:absolute;left:0;right:0;top:calc(var(--hdr) + env(safe-area-inset-top));height:var(--simh,0px);z-index:5;background:var(--warn);color:var(--onacc);font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;line-height:20px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
   body.sim{--simh:20px} body.sim #simBar{display:block}
+  #motionBar{display:none;position:absolute;left:0;right:0;top:0;height:calc(var(--hdr) + env(safe-area-inset-top));padding:env(safe-area-inset-top) 8px 0;box-sizing:border-box;z-index:20;background:var(--warn);color:var(--onacc);font-size:15px;font-weight:700;align-items:center;justify-content:center;text-align:center}
+  #motionBar.show{display:flex}
   body.sim main{top:calc(var(--hdr) + env(safe-area-inset-top) + var(--simh))}
   body.sim header{border-bottom:2px solid var(--warn)}
   #devMenu label{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:var(--fs-s);color:var(--mut)} #devMenu select,#devMenu input[type=file]{flex:1;min-width:0;font:inherit;padding:8px;border-radius:var(--r-s);border:1px solid var(--line);background:var(--bg);color:var(--txt)}
@@ -646,6 +648,7 @@ const KobdSim = SIM ? (function(){
 </header>
 
 <button id="updToast" type="button" role="status">Update available – tap to reload</button>
+<div id="motionBar" role="status">Motion not recording: app not in focus</div>
 <div id="simBar" role="status">Simulation · not your real car or data</div>
 <main>
   <div id="asleep" role="alert" aria-live="assertive">
@@ -902,6 +905,7 @@ const $ = id => document.getElementById(id);
 const enc = new TextEncoder(), dec = new TextDecoder();
 let port, reader, writer, buf = '', running = false, demo = false;
 let samples = [], latest = {}, lastLog = 0;
+const latestAt = {};                                                // diag.3: when each value was last really read (a gap row never repeats an old one)
 const supported = SIM || 'serial' in navigator;
 if (!supported) $('nosupport').style.display = 'block';
 
@@ -909,7 +913,26 @@ function log(s){ const p=$('log'); p.textContent += s + '\n'; if (p.textContent.
 // v6.7.5-diag: observation-only diagnostic log (Log tab + kobd_motionLog, last 300). Used to match a recording gap to connection, permission, focus and wake-lock events.
 const pageState = () => 'page ' + document.visibilityState + ', focus ' + (document.hasFocus() ? 'yes' : 'no');
 let diagBusy = false;                                                       // true from the Connect tap until the connection is up or has failed
-function diagLog(tag, m){ try{ log(tag + ': ' + m); }catch{} try{ const l = store.get('motionLog', []); l.push({t: new Date().toISOString(), m: tag + ': ' + m}); store.set('motionLog', l.slice(-300)); }catch{} }
+function diagLog(tag, m){ try{ log(tag + ': ' + m); }catch{} try{ const l = store.get('motionLog', []), s = tag + ': ' + m, now = new Date().toISOString();
+  // diag.3: a repeated line is counted, not stored again (the last line; for Motion lines any of the last 5), so one stuck retry cannot push the history out of the cap
+  let hit = null; for (let i = l.length - 1; i >= Math.max(0, l.length - (tag === 'Motion' ? 5 : 1)); i--) if (l[i].m === s){ hit = l[i]; break; }
+  if (hit){ hit.n = (hit.n || 1) + 1; hit.last = now; } else l.push({t: now, m: s});
+  store.set('motionLog', l.slice(-300)); }catch{} }
+// diag.3: focus / visibility as one state, logged once when it is lost and once on recovery with the duration. Checked on the page events and every second (a page can start without focus).
+const focusState = () => document.visibilityState === 'hidden' ? 'hidden' : document.hasFocus() ? 'focused' : 'unfocused';
+let fs = 'focused', fsPrev = 'focused', fsAt = 0, fsLost = 0, fsSaid = 'focused';     // fs: the state now (always tracked); fsSaid: the state last written to the log (only while connecting / connected)
+const spell = ms => { const s = Math.round(ms / 1000); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s'; };
+function noteFocus(){
+  const s = focusState(), now = Date.now();
+  if (s !== fs){ fsPrev = fs; fs = s; fsAt = now; }
+  if (!(running || diagBusy)){ fsSaid = 'focused'; return; }
+  if (s === fsSaid) return;
+  const was = fsSaid; fsSaid = s;
+  if (was === 'focused') fsLost = now;
+  if (s === 'focused'){ diagLog('Page', 'focus recovered after ' + spell(now - fsLost) + ' (was ' + was + ')'); if (typeof RR !== 'undefined') RR.focusBack(); }
+  else diagLog('Page', (was === 'focused' ? 'focus lost: ' : 'now ') + s + ' (' + pageState() + ')');
+  if (typeof RR !== 'undefined') RR.banner();
+}
 // Adapter trouble replies, one line per kind per minute (the rest are counted in "+N more"), and engine / loop-rate tracking. Observation only.
 const TROUBLE = /NO DATA|CAN ERROR|STOPPED|BUS INIT|UNABLE TO CONNECT|BUS BUSY|BUFFER FULL|FB ERROR|DATA ERROR|ACT ALERT|LV RESET|SEARCHING|^\?$/im;
 const diagRate = new Map(); let engState = null, engSince = 0; const loopD = {n: 0, t0: 0, nullRpm: 0, next: 0};
@@ -1043,14 +1066,25 @@ let obdCum = store.get('obdCum', {km:0, L:0});        // running total of raw OB
 let price = store.get('price', 1.45);                 // £ per litre
 
 async function detectSupport(){
+  // diag.3 (5b): two ECUs answer and their order varies (ATH0), so the lists of ALL replies are combined. Both the old first-reply list and the combined one are logged.
+  const first = new Set(), all = new Set(), raw = []; let firstOn = true;
   for (const base of ['00','20','40','60','80','A0']){
-    let lines; try{ lines = await cmd('01'+base, 4000); }catch{ break; }
-    const hit = lines.map(l=>l.replace(/\s/g,'')).find(l=>l.toUpperCase().startsWith('41'+base));
-    if (!hit) break;
-    const bits = parseInt(hit.slice(4,12),16) >>> 0, b0 = parseInt(base,16);
-    for (let i=0;i<32;i++) if (bits & (1<<(31-i))) supportedPids.add((b0+i+1).toString(16).toUpperCase().padStart(2,'0'));
-    if (!(bits & 1)) break;
+    let lines; try{ lines = await cmd('01'+base, 4000); }catch(e){ raw.push('01' + base + '=' + e.message); break; }
+    raw.push('01' + base + '=' + lines.join('|'));
+    const hits = lines.map(l=>l.replace(/\s/g,'').toUpperCase()).filter(l=>l.startsWith('41'+base));
+    if (!hits.length) break;
+    const b0 = parseInt(base,16); let more = false;
+    hits.forEach((hit, h) => { const bits = parseInt(hit.slice(4,12),16) >>> 0;
+      for (let i=0;i<32;i++) if (bits & (1<<(31-i))){ const pid = (b0+i+1).toString(16).toUpperCase().padStart(2,'0'); all.add(pid); if (!h && firstOn) first.add(pid); }
+      if (bits & 1) more = true; });
+    if (!(parseInt(hits[0].slice(4,12),16) & 1)) firstOn = false;
+    if (!more) break;
   }
+  for (const p of all) supportedPids.add(p);
+  const list = s => [...s].sort().join(' '), added = [...all].filter(p => !first.has(p)).sort();
+  diagLog('PIDs', 'raw ' + raw.join(' '));
+  diagLog('PIDs', 'old first-reply set (' + first.size + '): ' + list(first));
+  diagLog('PIDs', 'combined set (' + all.size + '): ' + list(all) + ' | added by combining: ' + (added.join(' ') || 'none'));
   log('Supported PIDs: '+[...supportedPids].join(' '));
   if (supportedPids.has('5E')) fuelMethod = 'rate5E';
   else if (supportedPids.has('9D')) fuelMethod = 'rate9D';
@@ -1630,17 +1664,17 @@ async function loop(){
           if (!running) break;
           if (unsupported.has(name) || (supportedPids.size && !supportedPids.has(p.pid))) { show(name,null); continue; }
           if (!p.fast && tick%5) continue;
-          const v = await readPid(name); if (!running) break; latest[name]=v; show(name,v);
+          const v = await readPid(name); if (!running) break; latest[name]=v; if (v != null) latestAt[name] = Date.now(); show(name,v);
         }
         if (!running) break;                                              // Stop pressed mid-read: never repaint over the cleared tiles
         if (tick%5===0) fuelSample(latest.fuel);
-        if (fuelMethod){ curLph = await readFuelLph(); if (!running) break; }
+        if (fuelMethod){ curLph = await readFuelLph(); if (!running) break; if (curLph != null) latestAt.lph = Date.now(); }
         const dtH = integrate(latest.speed, curLph); styleUpdate(dtH);
         if (tick%8===0 && (supportedPids.has('8B') || supportedPids.has('78'))) await readDpf();
         if (!running) break;
         dpfUpdate(dtH); renderFuel(latest.speed||0); renderStyle(); renderDpf(); if (tick%10===0) renderVsExpected();
         if (tick%20===0 && supportedPids.has('A6')){ const b = await rawPid('A6'); if (b && b.length>=4){ odoKm = (((b[0]<<24)>>>0) + (b[1]<<16) + (b[2]<<8) + b[3])/10; if (trip.odo0==null) trip.odo0 = odoKm; show('odo', odoKm); } }
-        trackStart(); RR.sync();
+        trackStart(); RR.sync(); RR.beat();
         if (pre){ await preStartTick(); if (!running) break; }
         if (tick%25===3 && supportedPids.has('9B')){ const b = await rawPid('9B'); if (!running) break; show('adblue', b && b.length>3 ? b[3]*100/255 : null); }
         if (tick%10===0){ const v = await readVolt(); if (!running) break; handleVolt(v); }
@@ -1661,7 +1695,7 @@ async function loop(){
 // =====================================================================
 // HEALTH SCAN + LEARNING MODE
 // =====================================================================
-const APP_VERSION = '6.7.5-diag.2';
+const APP_VERSION = '6.7.5-diag.3';
 // confident decoders for standard mode-01 PIDs (anything else is stored as raw hex)
 const DEC = {
   '04':['Engine load','%',b=>b[0]*100/255], '05':['Coolant','°C',b=>tempC(b[0])], '0B':['Intake manifold pressure','kPa',b=>b[0]],
@@ -2019,7 +2053,7 @@ function showAsleep(on){ $('asleep').classList.toggle('show', !!on); }
 let openFailed = false;
 async function connect(){
   if (!supported){ alert('Web Serial not available here, see the note at the top.'); return; }
-  showAsleep(false); openFailed = false; diagBusy = true; const tTap = Date.now(); diagLog('Serial', 'Connect tapped (' + pageState() + ')');
+  showAsleep(false); openFailed = false; diagBusy = true; noteFocus(); const tTap = Date.now(); diagLog('Serial', 'Connect tapped (' + pageState() + ')');
   if (RR.on) RR.askPerm().catch(()=>{});                // inside the Connect tap (a user gesture): connecting also grants motion access, no extra tap
   try{
     setStatus('Choose the adapter…','busy');
@@ -2567,12 +2601,14 @@ setBig(!!store.get('big', false));
 
 // ---------- road data recorder (v6.1.5): Stage 3 groundwork, records only, no analysis ----------
 try{ if (navigator.serial && navigator.serial.addEventListener){ for (const n of ['connect', 'disconnect']) navigator.serial.addEventListener(n, () => diagLog('Serial', 'device-level ' + n + ' event (' + pageState() + ')')); } }catch{}
-for (const [t, n] of [[document, 'visibilitychange'], [document, 'freeze'], [document, 'resume'], [window, 'focus'], [window, 'blur'], [window, 'pagehide'], [window, 'pageshow']]) t.addEventListener(n, () => { if (running || diagBusy) diagLog('Page', n + ' (' + pageState() + ')'); });
+for (const [t, n] of [[document, 'freeze'], [document, 'resume'], [window, 'pagehide'], [window, 'pageshow']]) t.addEventListener(n, () => { if (running || diagBusy) diagLog('Page', n + ' (' + pageState() + ')'); });
+for (const [t, n] of [[document, 'visibilitychange'], [window, 'focus'], [window, 'blur']]) t.addEventListener(n, () => noteFocus());
 const RR = (function(){
-  const ROW_COLS = ['t','lat','lon','acc','speed','rpm','n','vRms','vPp','jerkMax','rollRms','pitchRms','yawRms','gx','gy','gz','touched'];
+  const ROW_COLS = ['t','lat','lon','acc','speed','rpm','n','vRms','vPp','jerkMax','rollRms','pitchRms','yawRms','gx','gy','gz','touched','motion','reason'];
   const SCHEMA = 2;                                             // export schema number (v6.1.7: units + touched + mountNoise)
   const UNITS = {t: 'ms since 1970 (start of the second)', lat: 'deg', lon: 'deg', acc: 'm (GPS accuracy)', speed: 'km/h (OBD)', rpm: 'rpm', n: 'samples in the second', vRms: 'm/s²', vPp: 'm/s²', jerkMax: 'm/s³',
     rollRms: 'deg/s', pitchRms: 'deg/s', yawRms: 'deg/s', gx: 'm/s²', gy: 'm/s²', gz: 'm/s²', touched: 'boolean: tap/key within ±2 s, or page hidden/blurred/screen off (exclude from roughness + pothole scoring)',
+    motion: 'empty, or unavailable: no motion data for this second (n = 0, motion values empty)', reason: 'with motion unavailable: unfocused | hidden | none',
     lph: 'OPTIONAL L/h RAW OBD fuel rate (not calibrated)', fcal: 'OPTIONAL pump-calibration multiplier applied to lph by analysis', fsrc: 'OPTIONAL source: obd-pid5E | obd-pid9D | estimate', coolant: 'OPTIONAL deg C', alt: 'OPTIONAL m GPS altitude (only when its accuracy <= 20 m)', regen: 'OPTIONAL 1 while a DPF regeneration was detected', roadName: 'OPTIONAL OSM way name (label only)', waveforms: 'OPTIONAL raw device-axis windows around real impulses [epochMs, ax, ay, az] m/s2'};
   const NOISE_UNITS = {dtMs: 'ms since the previous sample', ax: 'm/s²', ay: 'm/s²', az: 'm/s²', alpha: 'deg/s', beta: 'deg/s', gamma: 'deg/s', rpm: 'rpm', coolant: '°C'};
   const ROW_BYTES = 250;                                        // storage estimate per 1 Hz row
@@ -2598,7 +2634,7 @@ const RR = (function(){
     sync(); view(); return o.perm === 'ok';
   }
   let retryT = null;
-  const retryLater = () => { if (retryT) return; retryT = setTimeout(() => { retryT = null; if (o.on && running && !demo && (o.perm !== 'ok' || !o.sensorSeen)){ o.startedAt = Date.now(); if (o.listening){ dlog('no motion data for 15 s (' + (o.perm !== 'ok' ? 'permission ' + o.perm : 'none seen') + '): re-attaching the listener'); window.removeEventListener('devicemotion', onMotion); window.addEventListener('devicemotion', onMotion); } askPerm().catch(()=>{}); retryLater(); } }, 15000); };
+  const retryLater = () => { if (retryT) return; retryT = setTimeout(() => { retryT = null; if (o.on && running && !demo && (o.perm !== 'ok' || !o.sensorSeen)){ if (focusState() !== 'focused'){ retryLater(); return; } o.startedAt = Date.now(); if (o.listening){ dlog('no motion data for 15 s (' + (o.perm !== 'ok' ? 'permission ' + o.perm : 'none seen') + '): re-attaching the listener'); window.removeEventListener('devicemotion', onMotion); window.addEventListener('devicemotion', onMotion); } askPerm().catch(()=>{}); retryLater(); } }, 15000); };
   // ---- v6.1.7: "touched" flag. Taps/keys flag rows within ±2 s of that second; hidden/blurred/screen-off flags only the seconds it lasted. ----
   const tapSecs = new Set(), offSecs = new Set(); let blurred = false;
   const secNow = () => Math.floor(Date.now() / 1000);
@@ -2658,6 +2694,7 @@ const RR = (function(){
   function second(){
     const a = acc; acc = null; if (!a || a.n < 1) return;
     o.sensorSeen = true;
+    if (a.sec <= lastSec) return;                                          // already written as a row without motion
     const g = gv ? Math.hypot(...gv) : 9.81, f = x => +x.toFixed(3), fx = G.fix && Date.now() - G.fix.t < 15000 ? G.fix : null;
     const row = {t: a.sec * 1000, lat: fx ? +fx.lat.toFixed(6) : null, lon: fx ? +fx.lon.toFixed(6) : null, acc: fx ? Math.round(fx.acc) : null,
       speed: latest.speed != null ? +latest.speed.toFixed(1) : null, rpm: latest.rpm != null ? Math.round(latest.rpm) : null, n: a.n,
@@ -2676,10 +2713,44 @@ const RR = (function(){
     idleSecs = still ? idleSecs + 1 : 0; if (!still) nz = null;
     if (still && idleSecs >= o.noiseSettle && !nz && !o.noiseDone) nz = {t0: a.sec * 1000, data: [], last: null, rpm: latest.rpm, coolant: latest.coolant};
     if (!recording()) return;
-    if (!cur){ cur = {id: Date.now(), start: row.t, end: row.t, n: 0, bytes: 0, chunk: [], ci: 0}; o.rowsThisTrip = 0; o.noiseDone = false; }
-    cur.chunk.push(row); cur.end = row.t; o.rowsThisTrip++;
+    addRow(row);
+  }
+  function addRow(row){
+    if (!cur){ cur = {id: Date.now(), start: row.t, end: row.t, n: 0, bytes: 0, chunk: [], ci: 0}; o.rowsThisTrip = 0; o.gapRows = 0; o.noiseDone = false; }
+    cur.chunk.push(row); cur.end = row.t; o.rowsThisTrip++; lastSec = row.t / 1000; if (row.motion) o.gapRows++;
     if (cur.chunk.length >= 33) flush().catch(()=>{}); else view();
   }
+  // ---- diag.3: a row for every recorded second even without motion data, so route and speed survive and the gap is explicit. Nothing is carried over: old GPS / OBD values stay empty. ----
+  let lastSec = 0, beatFrom = 0, stalled = 0, stallLogged = 0;
+  function gapRow(sec){
+    const now = Date.now(), st = (sec + 1) * 1000 > fsAt ? fs : fsPrev, reason = st === 'focused' ? 'none' : st;
+    const fresh = (k, ms) => latestAt[k] != null && now - latestAt[k] < ms;
+    const fx = reason !== 'hidden' && G.fix && now - G.fix.t < 5000 ? G.fix : null;
+    const row = {t: sec * 1000, lat: fx ? +fx.lat.toFixed(6) : null, lon: fx ? +fx.lon.toFixed(6) : null, acc: fx ? Math.round(fx.acc) : null,
+      speed: latest.speed != null && fresh('speed', 5000) ? +latest.speed.toFixed(1) : null, rpm: latest.rpm != null && fresh('rpm', 5000) ? Math.round(latest.rpm) : null, n: 0,
+      vRms: null, vPp: null, jerkMax: null, rollRms: null, pitchRms: null, yawRms: null, gx: null, gy: null, gz: null, touched: isTouched(sec) || reason !== 'none', motion: 'unavailable', reason};
+    if (fx && G.roadName) row.roadName = G.roadName;
+    if (fuelMethod && curLph != null && fresh('lph', 5000)){ row.lph = +curLph.toFixed(3); row.fcal = +cal.toFixed(4); row.fsrc = {rate5E: 'obd-pid5E', rate9D: 'obd-pid9D', mafLambda: 'estimate'}[fuelMethod] || 'estimate'; }
+    if (latest.coolant != null && fresh('coolant', 15000)) row.coolant = latest.coolant;
+    if (fx && fx.alt != null && fx.altAcc != null && fx.altAcc <= 20) row.alt = Math.round(fx.alt * 10) / 10;
+    if (dpf.active) row.regen = 1;
+    idleSecs = 0; nz = null;
+    addRow(row);
+  }
+  function beat(){                                                         // called every second and from the main loop; idempotent
+    if (!recording()){ beatFrom = 0; return; }
+    const now = secNow(); if (!beatFrom){ beatFrom = now; return; }
+    if (acc && acc.sec < now - 1) second();                                // the motion stream stopped part-way through a second
+    const to = now - 2; let from = Math.max(lastSec + 1, beatFrom);
+    if (from > to) return;
+    if (to - from > 2){ stalled += to - from; from = to;                   // the browser held the timers back: say so, invent nothing
+      if (realNow() - stallLogged > 60000){ dlog('recorder stalled: no rows for ' + stalled + ' s (' + pageState() + ')'); stalled = 0; stallLogged = realNow(); } }
+    for (let s = from; s <= to; s++) gapRow(s);
+  }
+  setInterval(beat, 1000);
+  // after focus returns, give the events 3 s to resume by themselves (recorded as such) before one re-attach
+  function focusBack(){ setTimeout(() => { if (o.listening && focusState() === 'focused' && Date.now() - (D.last || D.attachAt) > 2500){ dlog('no events 3 s after focus returned: re-attaching the listener'); window.removeEventListener('devicemotion', onMotion); window.addEventListener('devicemotion', onMotion); } }, 3000); }
+  function banner(){ const el = document.getElementById('motionBar'); if (el) el.classList.toggle('show', !!(o.on && running && !demo && focusState() !== 'focused' && Date.now() - D.last > 3000)); }
   async function saveNoise(z){
     store.set('roadHas', true); await open(); const bytes = z.data.length * 9, id = Date.now();
     const t = ST('noise', 'readwrite'); t.objectStore('noise').put({id, t: z.t0, tripId: cur ? cur.id : null, rpm: z.rpm, coolant: z.coolant, n: z.data.length / 7, cols: 'dtMs,ax,ay,az,alpha,beta,gamma', bytes, data: z.data}); await done(t);
@@ -2716,6 +2787,7 @@ const RR = (function(){
   }
   const why = () => !o.on ? 'Road mapping is off' : demo ? 'Demo mode' : !running ? 'not connected / Stop pressed' : !(o.perm === 'ok' || !needsPerm()) ? 'motion permission not granted' : '';
   const diag = () => {
+    noteFocus(); banner();
     const now = Date.now(); D.rate = D.ev - D.evPrev; D.nrate = D.nul - D.nulPrev; D.evPrev = D.ev; D.nulPrev = D.nul;
     const lv = o.on && running && !demo; if (lv && !D.liveSince){ D.liveSince = D.connectAt || now; D.warnedNoAttach = false; } if (!lv){ D.liveSince = 0; }
     if (o.listening){ const idle = now - (D.last || D.attachAt);
@@ -2724,12 +2796,12 @@ const RR = (function(){
     else if (lv && !why() && !D.warnedNoAttach && now - D.liveSince > 10000){ D.warnedNoAttach = true; dlog('NOT attached ' + Math.round((now - D.liveSince) / 1000) + ' s after connecting although Road mapping is on; the main loop last reached sync ' + (D.lastSync ? Math.round((now - D.lastSync) / 1000) + ' s ago' : 'never')); }
     const el = document.getElementById('roadDiag'); if (!el || document.hidden) return;
     const since = D.last ? ((now - D.last) / 1000).toFixed(1) + ' s ago' : 'none yet';
-    const lg = store.get('motionLog', []).slice(-6).map(x => x.t.slice(11, 19) + ' ' + x.m).join('\n');
+    const lg = store.get('motionLog', []).slice(-6).map(x => x.t.slice(11, 19) + ' ' + x.m.slice(0, 160) + (x.n > 1 ? ' (×' + x.n + ', last ' + x.last.slice(11, 19) + ')' : '')).join('\n');
     const txt = (o.listening ? 'Motion sensor: listener attached · ' + D.rate + ' events/s · null ' + D.nrate + '/s · last event ' + since : 'Motion sensor: listener NOT attached (' + (why() || 'about to attach') + ')') + ' · total ' + D.ev + ' (null ' + D.nul + ') · attaches ' + D.att + ', detaches ' + D.det + (lg ? '\n' + lg : '');
     el.replaceChildren(...txt.split('\n').map(l => { const d = document.createElement('div'); d.textContent = l; return d; }));
   };
   setInterval(diag, 1000);
-  async function endTrip(){ if (!cur) { RoadWaves.reset(); o.noiseDone = false; return; } const c = cur; if (acc) second(); const tail = RoadWaves.take(true); if (tail.length && c.chunk.length){ const row = c.chunk.at(-1); row.waveforms = (row.waveforms || []).concat(tail); } RoadWaves.reset(); acc = null; await flush(true); if (cur === c) cur = null; o.rowsThisTrip = 0; o.noiseDone = false; view(); }
+  async function endTrip(){ if (!cur) { RoadWaves.reset(); o.noiseDone = false; return; } const c = cur; if (acc) second(); const tail = RoadWaves.take(true); if (tail.length && c.chunk.length){ const row = c.chunk.at(-1); row.waveforms = (row.waveforms || []).concat(tail); } RoadWaves.reset(); acc = null; await flush(true); if (cur === c) cur = null; beatFrom = 0; o.rowsThisTrip = 0; o.noiseDone = false; view(); }
   // ---- export (CSV + JSON). Contains GPS locations: always confirmed first. ----
   const csvOf = list => [['trip', ...ROW_COLS].join(',')].concat(list.flatMap(t => t.rows.map(r => [t.id, ...ROW_COLS.map(c => csvCellSafe(r[c]))].join(',')))).join('\n') + '\n';
   async function exportTrips(ids, label){
@@ -2751,14 +2823,14 @@ const RR = (function(){
     const info = $('roadInfo'); if (!info) return;
     $('btnRoad').textContent = 'Road mapping: ' + (o.on ? 'on' : 'off');
     let st; if (!o.on) st = 'Off: nothing is recorded.'; else if (!running || demo) st = 'On: records while connected to the car (not in Demo).';
-      else if (o.perm !== 'ok' || (!o.sensorSeen && Date.now() - o.startedAt > 5000)) st = 'Road mapping: waiting for motion permission (the setting stays on; retrying, or tap Connect / the button again).';
-      else st = tripOpen ? 'Recording: ' + o.rowsThisTrip + ' rows this trip.' : 'On: waiting for the engine to start a trip.';
+      else if (o.perm !== 'ok' || (!tripOpen && !o.sensorSeen && Date.now() - o.startedAt > 5000)) st = 'Road mapping: waiting for motion permission (the setting stays on; retrying, or tap Connect / the button again).';
+      else st = tripOpen ? 'Recording: ' + o.rowsThisTrip + ' rows this trip.' + (o.gapRows ? ' ' + o.gapRows + ' without motion data.' : '') : 'On: waiting for the engine to start a trip.';
     let list = [], noise = [], tot = 0; if (o.on || store.get('roadHas', false)){ try{ list = await trips(); noise = await noises(); tot = await totalBytes(); }catch{} }   // never create the database while the feature has not been used
     info.innerHTML = '<div>' + st + '</div><div>Stored: ' + list.length + ' trip' + (list.length === 1 ? '' : 's') + ', ' + (tot / 1e6).toFixed(2) + ' MB of ' + Math.round(o.CAP / 1e6) + ' MB · mount-noise samples: ' + noise.length + '</div>' + (o.warn ? '<div style="color:var(--warn)">⚠ ' + o.warn + '</div>' : '');
     $('btnRoadAll').disabled = !list.length; $('btnRoadDel').disabled = !list.length && !noise.length;
     $('roadTrips').innerHTML = list.slice(-8).reverse().map(t => { const d = new Date(t.start); return '<div class="rtrip" data-id="'+t.id+'">' + d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}) + ' ' + d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) + ' · ' + Math.round((t.end - t.start) / 60000) + ' min · ' + t.n + ' rows <button class="rmap" data-id="'+t.id+'">View on map</button> <button class="rexp" data-id="'+t.id+'">Export</button> <button class="rdel" data-id="'+t.id+'">Delete</button></div>'; }).join('');
   }
-  const api = Object.assign(o, { diag: D, sync, askPerm, setIntent, SCHEMA, UNITS, endTrip, flush, trips, rows, noises, totalBytes, del, exportTrips, view, csvOf, rowsFor, ROW_COLS, curId: () => cur ? cur.id : null,
+  const api = Object.assign(o, { diag: D, sync, askPerm, setIntent, SCHEMA, UNITS, endTrip, flush, trips, rows, noises, totalBytes, del, exportTrips, view, csvOf, rowsFor, ROW_COLS, curId: () => cur ? cur.id : null, beat, focusBack, banner,
     clearAll: async () => { await open(); await RoadStore.deleteJourney((await trips()).map(t => t.id), []); const t = ST('noise', 'readwrite'); t.objectStore('noise').clear(); await done(t); o.warn = ''; view(); },
     put: async (id, start, rowsArr) => { store.set('roadHas', true); await open(); const t = ST(['trips', 'chunks'], 'readwrite'); t.objectStore('chunks').put({tripId: id, i: 0, rows: rowsArr}); t.objectStore('trips').put({id, start, end: rowsArr.length ? rowsArr[rowsArr.length-1].t : start, n: rowsArr.length, bytes: rowsArr.length * ROW_BYTES, rr: 1}); await done(t); await evict(); view(); } });
   return api;

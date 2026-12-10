@@ -7,6 +7,7 @@ export KOBD_OUT="${KOBD_OUT:-$PWD/out/run-imperial-$(date +%Y%m%d-%H%M%S)-$$}"; 
 # Standalone (no browser) tests run under Node: system node, else the one bundled with Playwright.
 NODE="$(command -v node || python3 -c 'import playwright,os;print(os.path.join(os.path.dirname(playwright.__file__),"driver","node"))')"
 "$NODE" test_road_model.cjs
+python3 test_rehearsal_compare.py
 "$NODE" test_csv.cjs
 "$NODE" test_sw_isolation.cjs
 "$NODE" test_golden.cjs
@@ -41,6 +42,7 @@ python3 test_v613.py
 python3 test_overlimit.py
 python3 test_road.py
 python3 test_motion_diag.py
+python3 test_recorder_gaps.py
 python3 test_map.py
 python3 test_v617.py
 python3 test_storage.py

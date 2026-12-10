@@ -45,3 +45,17 @@ Branch `release/v6.7.5-diag` = production 6.7.4 (`origin/main`, tag `production-
 ### Tooling to-do (owner, 5 Dec 2026)
 - [ ] `tools/release_gate.py` must save the output of `tests/run.sh`, `tests/run-metric.sh` and `tools/verify_deploy.py` (for example to `tests/out/gate-<time>/*.log`) and print the path and the first failing line, so a gate failure names the test. Today it records only the exit code ("FAIL Imperial suite [exit 1]"), which is why the 5 Dec failure (test_sim "stop/restart", a capped on-screen log) could not be named from the gate log.
 - Diagnostic log in the full backup: `kobd_motionLog` is included (RoadStore.backup saves every `kobd_*` key); it holds timestamps and event text, no coordinates.
+
+## 6.7.5-diag.3 (10 Dec 2026): committed locally on release/v6.7.5-diag; NOT pushed, NOT deployed
+Evidence (read from the 10 Dec full backup, `kobd_motionLog` and road rows): devicemotion delivers nothing while the page has no focus. Consistent with Android Auto taking focus: 100% coverage with the radio off, 0-1% with Android Auto on (radio state: owner's observation, not in the log).
+- Rows without motion (`motion=unavailable`, `reason=unfocused|hidden|none`), focus state logged once with duration, repeated lines counted, re-attach only when focused, banner, raw support-list replies logged, supported PIDs combined from all ECU replies (was: first reply only).
+- Analysis skips rows without motion in `road/storage.js` (`road/analytics.js` and `road/csv.js` are hash-pinned to V2 and unchanged).
+- [ ] Real drive with Android Auto on: rows continue, banner shows, log has one loss and one recovery line; read the `PIDs:` lines.
+- [ ] A CSV re-imported into Roads keeps gap rows (n = 0) but loses the `motion` and `reason` fields (needs a V1 + V2 change to `road/csv.js`).
+- [ ] Release gate: private proximity input still missing; the 6.7.5-diag.2 acceptance covered that build only.
+- Re-imported gap rows (CSV without `motion`/`reason`) add no roughness, score, disturbance, event or survey day in V1: `n = 0` is kept and filtered (tests/test_recorder_gaps.py).
+- [ ] V2 reading a V1 diag.3 export is NOT verified. Gap rows carry `touched=true`; unless V2 drops `n = 0` rows its model would read them as "Sensor disturbance".
+- [ ] `tests/test_core_parity.cjs` skipped the V1/V2 comparison: no sibling V2 checkout with `road/` files was used. The pinned V1 hashes passed.
+- [ ] `road/storage.js` now diverges from V2's version (V2's was not read or changed).
+- [ ] `tests/test_sw_isolation.cjs` passed only against a stand-in V2 worker (the public alpha.1 `sw.js` with its version renamed to alpha.2). Against the public alpha.1 it fails, on 6.7.5-diag.2 too; the local V2 worker was not read.
+- Upgrade rehearsal: `kobd_motionLog` is compared as append-only (old entries survive by time and message, in order; only the 300 cap trims the oldest); every other key stays byte-identical (tools/rehearsal_compare.py).

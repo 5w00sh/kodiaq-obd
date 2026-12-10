@@ -91,7 +91,7 @@ with app(motion=True, gps=GPS, permissions=PERM) as page:
     j = json.loads([e for e in page.evaluate("window.__exports") if e["name"].endswith(".json")][-1]["text"])
     check([n["id"] for n in j["mountNoise"]] == [222], "per-trip export with no linked sample: the newest one")
     csv = [e for e in page.evaluate("window.__exports") if e["name"].endswith(".csv")][-1]["text"].split("\n")
-    check(csv[0].endswith(",touched") and csv[1].endswith(",false"), "CSV carries touched")
+    head = csv[0].strip().split(","); check("touched" in head and csv[1].strip().split(",")[head.index("touched")] == "false", "CSV carries touched")
     check(not page.errors, "export: no JS errors: " + "; ".join(page.errors))
 
 # ---------- 4. Speed tile: no overlapping elements ----------
