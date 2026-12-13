@@ -1,4 +1,4 @@
-// Survey model 1. Geometry in Web Mercator metres, distances corrected at the observation latitude.
+// Survey model 1 (profile model 2 since the diag.3 fix-up: route paths come from every GPS row, scoring still excludes rows without motion data). Geometry in Web Mercator metres, distances corrected at the observation latitude.
 const RoadModel = (() => {
   const R = 6378137, DEG = Math.PI / 180, BIN = 80;
   const median = values => {
@@ -44,18 +44,32 @@ const RoadModel = (() => {
     if(!index.has(key)) index.set(key,[]);
     index.get(key).push(s); return s;
   }
-  function profile(id, rows) {
+  // F3 (diag.3 fix-up): the route outline, and with it the trip's endpoints that private-place detection uses, is built from EVERY row that has a GPS fix, including the rows without
+  // motion data (n = 0). Only scoring, sections and events use the filtered rows. Without this a trip whose first or last minutes were gap rows lost its real start/end.
+  function pathsOf(all) {
+    const data=all.filter(r=>Number.isFinite(r.t)).sort((a,b)=>a.t-b.t), paths=[]; let path=null, last=null;
+    for(let i=0;i<data.length;i++) {
+      const r=data[i];
+      if(!gps(r)) {last=path=null; continue;}
+      const breaks=!last || r.t-last.t>6000 || r.t<=last.t || Math.abs(r.lon-last.lon)>1;
+      if(breaks){path=[]; paths.push(path);}
+      last=r;
+      if(!path.length || i%4===0 || i===data.length-1) path.push([r.lat,r.lon]);
+    }
+    return paths;
+  }
+  const PROFILE_MODEL = 2;      // F4: bump when profile() output changes; road/storage.js recomputes any cached profile with another model
+  function profile(id, rows, all) {
     const data=rows.slice().filter(r=>Number.isFinite(r.t)).sort((a,b)=>a.t-b.t);
     const idle=data.filter(r=>r.speed!=null && r.speed<2 && r.n>=12 && Number.isFinite(r.vRms) && r.vRms>=0 && !r.touched).map(r=>r.vRms);
     const noise=idle.length>=5 ? Math.min(1,median(idle)) : 0;
-    const parts=[], index=new Map(), paths=[]; let anchor=null, anchorIndex=0, path=null, last=null;
+    const parts=[], index=new Map(); let anchor=null, anchorIndex=0, last=null;
     for(let i=0;i<data.length;i++) {
       const r=data[i];
-      if(!gps(r)) {anchor=last=path=null; continue;}
+      if(!gps(r)) {anchor=last=null; continue;}
       const breaks=!last || r.t-last.t>6000 || r.t<=last.t || Math.abs(r.lon-last.lon)>1;
-      if(breaks){path=[]; paths.push(path); anchor=null;}
+      if(breaks) anchor=null;
       last=r;
-      if(!path.length || i%4===0 || i===data.length-1) path.push([r.lat,r.lon]);
       if(!(r.acc>0 && r.acc<=18)){anchor=null; continue;}
       if(!anchor){anchor=r;anchorIndex=i;continue;}
       const dt=(r.t-anchor.t)/1000, scale=Math.cos(r.lat*DEG);
@@ -95,7 +109,7 @@ const RoadModel = (() => {
       }
       anchor=r;anchorIndex=i;
     }
-    return {id,model:1,start:data[0]?.t??0,end:data.at(-1)?.t??0,n:rows.length,paths,
+    return {id,model:PROFILE_MODEL,start:data[0]?.t??0,end:data.at(-1)?.t??0,n:rows.length,paths:pathsOf(all||rows),
       segments:parts.map(({values,speeds,events,...p})=>({...p,score:median(values),speed:median(speeds),events:[...events],used:values.length}))};
   }
   const day = t => new Date(t).toISOString().slice(0,10);
@@ -173,6 +187,6 @@ const RoadModel = (() => {
       if(b) total+=b.metres-Math.max(0,Math.min(a.hi,b.hi)-Math.max(a.lo,b.lo))*b.metres/(b.hi-b.lo);
     }return total;
   }
-  return {profile,combine,uniqueDistance,median};
+  return {profile,combine,uniqueDistance,median,PROFILE_MODEL};
 })();
 if(typeof module!=='undefined') module.exports=RoadModel;

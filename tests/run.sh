@@ -11,7 +11,6 @@ python3 test_rehearsal_compare.py
 "$NODE" test_csv.cjs
 "$NODE" test_sw_isolation.cjs
 "$NODE" test_golden.cjs
-"$NODE" test_core_parity.cjs
 "$NODE" test_fuel_core.cjs
 "$NODE" test_routing.cjs
 "$NODE" test_units_core.cjs
@@ -43,6 +42,7 @@ python3 test_overlimit.py
 python3 test_road.py
 python3 test_motion_diag.py
 python3 test_recorder_gaps.py
+python3 test_diag3_fixup.py
 python3 test_map.py
 python3 test_v617.py
 python3 test_storage.py

@@ -64,9 +64,10 @@ const RoadStore = (() => {
   }
   async function profile(meta,compute){
     const cached=await transaction('profiles','readonly',s=>request(s('profiles').get(meta.id)));
-    if(cached && cached.model===1 && cached.revision===meta.revision && cached.n===meta.n && cached.end===meta.end)return cached;
+    if(cached && cached.model===RoadModel.PROFILE_MODEL && cached.revision===meta.revision && cached.n===meta.n && cached.end===meta.end)return cached;
     const rows=await readRows(meta.id);
-    const p=await compute(meta.id,rows.filter(r=>r.motion!=='unavailable' && r.n!==0));   // rows without motion data are not a survey: no score, event or pass
+    // rows without motion data are not a survey: no score, event or pass. They are still passed as the third argument because their GPS fixes belong to the route outline and the trip endpoints (F3).
+    const p=await compute(meta.id,rows.filter(r=>r.motion!=='unavailable' && r.n!==0),rows);
     p.n=rows.length;if(rows.length){p.start=rows.reduce((a,r)=>Math.min(a,r.t),rows[0].t);p.end=rows.reduce((a,r)=>Math.max(a,r.t),rows[0].t);}
     p.revision=meta.revision;
     await transaction(['trips','archive','profiles','segments'],'readwrite',async s=>{

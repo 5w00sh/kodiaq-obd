@@ -34,3 +34,29 @@ check(bad({**base, "kobd_price": "1.460"}) == ["kobd_price"], "changed non-log k
 check(bad({**base, "kobd_cal": "1.043 "}) == ["kobd_cal"], "a single extra byte in a non-log key fails")
 check(bad({k: v for k, v in base.items() if k != "kobd_cal"}) == ["kobd_cal"], "missing non-log key fails")
 check(bad({**base, "kobd_cal": log(old + [line(6)])}, {**base, "kobd_cal": log(old)}) == ["kobd_cal"], "append-only is allowed for the log key only")
+
+# ---- Codex's boundary cases (diag.3 review) ----
+d = lambda e, **kw: {**e, **kw}
+# 1. same-timestamp edit: the entry keeps its time but its text or another field changes
+check(bad(with_log(old[:3] + [d(old[3], x="edited")] + old[4:])) == [LOG_KEY], "same-timestamp edit of an extra field in a middle entry fails")
+check(bad(with_log(old[:2] + [d(old[2], n=9, last=old[2]["t"])] + old[3:])) == [], "a repeat count on an entry inside the last-5 window passes (Motion lines)")
+check(bad(with_log(old[:-1] + [d(old[-1], m="rewritten")])) == [LOG_KEY], "rewritten text of the last entry (same time) fails")
+check(bad(with_log(old[:-1] + [d(old[-1], n=3, last="2026-01-01T00:02:00.000Z")])) == [], "a repeat count on the last entry passes")
+check(bad(with_log(old[:-1] + [d(old[-1], n=1, last="2026-01-01T00:02:00.000Z")], )) == [], "a count of 1 with a last time passes")
+far = [line(i) for i in range(20)]
+check(bad({LOG_KEY: log(far[:3] + [d(far[3], n=4, last=far[3]["t"])] + far[4:])}, {LOG_KEY: log(far)}) == [LOG_KEY], "a repeat count on an old entry outside the repeat window fails")
+check(bad({LOG_KEY: log(far[:-1] + [d(far[-1], n=2, last=far[-1]["t"]), line(40)])}, {LOG_KEY: log(far)}) == [], "count on the last entry plus an appended line passes")
+check(bad({LOG_KEY: log(far[:-1] + [d(far[-1], n=5, last=far[-1]["t"])])}, {LOG_KEY: log(far[:-1] + [d(far[-1], n=6, last=far[-1]["t"])])}) == [LOG_KEY], "a repeat count that goes DOWN fails")
+# 2. full log: a middle entry edited while the oldest is trimmed (cap boundary)
+check(bad({LOG_KEY: log(full[1:150] + [d(full[150], m="edited")] + full[151:] + [line(300)])}, at_cap) == [LOG_KEY], "full log: middle edit together with a legitimate trim fails")
+# 3. a 301-entry log (the cap was not applied)
+check(bad({LOG_KEY: log(full + [line(300)])}, at_cap) == [LOG_KEY], "a 301-entry log fails")
+check(bad({LOG_KEY: log(full[1:] + [line(300)])}, at_cap) == [], "full log: oldest trimmed, one appended passes")
+check(bad({LOG_KEY: log(full[2:] + [line(300)])}, at_cap) == [LOG_KEY], "full log: two trimmed but only one appended (log below the cap) fails")
+near = full[:299]
+check(bad({LOG_KEY: log(near + [line(300), line(301)])}, {LOG_KEY: log(near)}) == [LOG_KEY], "299 history + 2 appended without trimming (301 entries) fails")
+check(bad({LOG_KEY: log(near + [line(300)])}, {LOG_KEY: log(near)}) == [], "299 history + 1 appended (exactly the cap, nothing trimmed) passes")
+check(bad({LOG_KEY: log(near[1:] + [line(300), line(301)])}, {LOG_KEY: log(near)}) == [], "seeded cap-boundary history (299): two appended, one oldest trimmed to hit the cap passes")
+check(bad({LOG_KEY: log(near[2:] + [line(300), line(301)])}, {LOG_KEY: log(near)}) == [LOG_KEY], "299 history: trimming more than the cap needs fails")
+check(bad({LOG_KEY: log(near[1:] + [line(300)])}, {LOG_KEY: log(near)}) == [LOG_KEY], "299 history: oldest dropped although the log is below the cap fails")
+print("ALL OK")

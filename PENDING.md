@@ -47,7 +47,7 @@ Branch `release/v6.7.5-diag` = production 6.7.4 (`origin/main`, tag `production-
 - Diagnostic log in the full backup: `kobd_motionLog` is included (RoadStore.backup saves every `kobd_*` key); it holds timestamps and event text, no coordinates.
 
 ## 6.7.5-diag.3 (10 Dec 2026): committed locally on release/v6.7.5-diag; NOT pushed, NOT deployed
-Evidence (read from the 10 Dec full backup, `kobd_motionLog` and road rows): devicemotion delivers nothing while the page has no focus. Consistent with Android Auto taking focus: 100% coverage with the radio off, 0-1% with Android Auto on (radio state: owner's observation, not in the log).
+Background: devicemotion is expected to deliver nothing while the page has no focus (the cause on a real drive is still to be confirmed with the diag.3 log; the owner keeps the earlier observations privately).
 - Rows without motion (`motion=unavailable`, `reason=unfocused|hidden|none`), focus state logged once with duration, repeated lines counted, re-attach only when focused, banner, raw support-list replies logged, supported PIDs combined from all ECU replies (was: first reply only).
 - Analysis skips rows without motion in `road/storage.js` (`road/analytics.js` and `road/csv.js` are hash-pinned to V2 and unchanged).
 - [ ] Real drive with Android Auto on: rows continue, banner shows, log has one loss and one recovery line; read the `PIDs:` lines.
@@ -55,7 +55,21 @@ Evidence (read from the 10 Dec full backup, `kobd_motionLog` and road rows): dev
 - [ ] Release gate: private proximity input still missing; the 6.7.5-diag.2 acceptance covered that build only.
 - Re-imported gap rows (CSV without `motion`/`reason`) add no roughness, score, disturbance, event or survey day in V1: `n = 0` is kept and filtered (tests/test_recorder_gaps.py).
 - [ ] V2 reading a V1 diag.3 export is NOT verified. Gap rows carry `touched=true`; unless V2 drops `n = 0` rows its model would read them as "Sensor disturbance".
-- [ ] `tests/test_core_parity.cjs` skipped the V1/V2 comparison: no sibling V2 checkout with `road/` files was used. The pinned V1 hashes passed.
+- `tests/test_core_parity.cjs` is RETIRED (F7, V2 is being retired); `tests/test_golden.cjs` still pins the shared algorithms' behaviour. NB: `road/analytics.js` is no longer identical to V2's (profile model 2, F3/F4).
 - [ ] `road/storage.js` now diverges from V2's version (V2's was not read or changed).
-- [ ] `tests/test_sw_isolation.cjs` passed only against a stand-in V2 worker (the public alpha.1 `sw.js` with its version renamed to alpha.2). Against the public alpha.1 it fails, on 6.7.5-diag.2 too; the local V2 worker was not read.
+- `tests/test_sw_isolation.cjs` (kept until V2's Pages deployment is taken down) prints its inputs and counts and exits 3 = INCOMPLETE (never PASS) when the V2 worker is missing, an override or a stand-in; the gate reports that as INCOMPLETE.
 - Upgrade rehearsal: `kobd_motionLog` is compared as append-only (old entries survive by time and message, in order; only the 300 cap trims the oldest); every other key stays byte-identical (tools/rehearsal_compare.py).
+
+### diag.3 fix-up (13 Dec 2026): review findings F1-F7 (uncommitted until approved)
+- F1 timer stall: a recorded second only carries values RECEIVED by the end of that second (per-key history `readHist`, GPS `fixHist`). After a stall longer than 2 s the skipped seconds are NOT written (a gap in `t`, logged as "recorder stalled"); only the newest second gets a gap row, and its OBD/GPS fields are empty unless something was really received by its end. Why: after a freeze we cannot know what the page saw, and writing the resumption values into earlier seconds would invent data. Derived regen flag has an age (8B status 30 s, a learned flag 5 s).
+- Deliberate exception (coolant): coolant keeps a 15 s freshness window (speed, rpm, fuel rate and regen: 5 s). It is a slow PID read about every 5th loop pass and changes over minutes, so 5 s would blank it in most rows. It is still never assigned to a second before it was received.
+- F3/F4: route paths (and so trip endpoints for private-place detection) come from every GPS row including gap rows; scoring still excludes them. Profile model 2; cached model-1 profiles are recomputed.
+- Accepted known limits (no code change, owner decision 13 Dec 2026):
+  - KNOWN-DATE-01: a profile's start/end come from all its rows including gap rows, so a recording whose first row is a gap at 23:59:59 UTC and whose measurements follow on the next day is dated to the earlier day. Cosmetic: the survey date can be one day early.
+  - KNOWN-LOG-01: the Car-tab/Log-tab motion lines can appear twice (the in-page log and the diagnostic log both show them).
+  - KNOWN-FOCUS-01: `RR.sync()` can attach the motion listener while the page is unfocused after a detach; the listener then simply receives nothing until focus returns.
+  - KNOWN-PID-02: supported-PID continuation stops at `01A0` (no `01C0` request), and the supported-PID set accumulates across connections instead of being rebuilt per connection.
+  - KNOWN-CSV-01: the CSV gained `motion` and `reason` columns without a schema version bump.
+  - KNOWN-UI-01: the Car tab truncates diagnostic messages to 160 characters.
+- `tests/test_core_parity.cjs` is retired together with V2. Its V1 pin coverage (sha256 of `road/{analytics,csv,sensors,worker,units,rankings,events,names}.js`) is dropped deliberately: `road/analytics.js` changed in F4 (profile model 2). `tests/test_golden.cjs` still pins the shared algorithms' behaviour.
+- Before V2's folder is moved or archived: `tests/test_sw_isolation.cjs` must accept the archived V2 worker (`~/kodiaq-archive-v2-2026-12-13/harvest/v2-sw.js`, copied into `tests/fixtures/`) as the official V2 identity (path and sha256 printed, not an override), otherwise the gate reports INCOMPLETE, because it reads `~/kodiaq-obd-v2/sw.js` today.

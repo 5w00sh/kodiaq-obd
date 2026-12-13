@@ -65,7 +65,7 @@ with app(motion={"rate": 50, "running": False}, gps=GPS, permissions=PERM) as pa
     rows = page.evaluate(ROWS); hid = [r for r in rows if r.get("reason") == "hidden"]
     check(len(hid) >= 4 and all(r["lat"] is None and r["lon"] is None for r in hid), f"hidden: {len(hid)} rows, no position")
     check(all(r["speed"] is not None for r in hid), "hidden: OBD speed kept while the adapter loop runs")
-    page.evaluate("latestAt.speed = latestAt.rpm = 0; for (const k of ['speed','rpm']) Object.defineProperty(latestAt, k, {get: () => 0, set(){}, configurable: true})"); page.wait_for_timeout(4000)
+    page.evaluate("window.noteRead = () => {}; for (const k of Object.keys(readHist)) delete readHist[k]"); page.wait_for_timeout(7000)    # no new readings are recorded: what was received is more than 5 s old
     last = page.evaluate(ROWS)[-1]
     check(last["speed"] is None and last["rpm"] is None, "OBD values older than 5 s are left empty, not repeated")
     page.evaluate(SHOW); page.wait_for_timeout(500)
@@ -120,7 +120,12 @@ with app() as page:
         const roads = RoadModel.combine([{...p, start: meta.start}]);
         out[meta.id] = {gapRows: rows.filter(x => x.n === 0 && x.motion === undefined).length, segs: p.segments.length, used: p.segments.reduce((a, s) => a + s.used, 0), top: Math.max(0, ...p.paths.flat().map(q => q[0])),
           scores: roads.filter(s => s.score != null).length, days: roads.reduce((a, s) => a + s.points.length, 0), defects: roads.flatMap(s => s.defects).length,
-          events: RoadEvents.detect(meta.id, rows).events.length, unfiltered: RoadModel.profile(meta.id, rows).segments.flatMap(s => s.events)};
+          events: RoadEvents.detect(meta.id, rows).events.length, unfiltered: RoadModel.profile(meta.id, rows).segments.flatMap(s => s.events),
+          // the real rule: where is every scored section, survey day and event? (latitudes; the motion half of the half-gap trip ends at 54 + 44 * 0.00012)
+          scoredMaxLat: Math.max(-90, ...roads.filter(s => s.score != null).flatMap(s => s.coords.map(c => c[0]))), sectionMaxLat: Math.max(-90, ...roads.flatMap(s => s.coords.map(c => c[0]))),
+          dayList: [...new Set(roads.flatMap(s => s.points.map(q => q.date)))], eventMaxLat: Math.max(-90, ...RoadEvents.detect(meta.id, rows).events.map(e => e.lat).filter(Number.isFinite)),
+          // F3: the outline (p.paths) is built from every GPS row, gap rows included
+          pathEndLat: Math.max(-90, ...p.paths.flat().map(q => q[0])), pathStartLat: Math.min(90, ...p.paths.flat().map(q => q[0]))};
       }
       return out;
     }""")
@@ -129,7 +134,11 @@ with app() as page:
     check(gap["gapRows"] == 90 and not any(nothing.values()), f"re-imported all-gap trip: no section, roughness, score, survey day, disturbance or event {nothing}")
     check("Sensor disturbance" in gap["unfiltered"], "control: without the n = 0 filter those rows would be read as a sensor disturbance")
     check(ok["segs"] > 0 and ok["scores"] > 0 and ok["days"] > 0, f"control: the same route with motion is surveyed {ok['segs'], ok['scores'], ok['days']}")
-    check(mixed["gapRows"] == 45 and mixed["segs"] > 0 and mixed["top"] <= 54 + 44 * 0.00012 + 1e-6 and not mixed["defects"] and not mixed["events"], f"half-gap trip: only the half with motion is surveyed, no disturbance ({mixed['segs']} sections, to {mixed['top']:.5f})")
+    LIM = 54 + 44 * 0.00012 + 1e-6; END = 54 + 89 * 0.00012 + 1e-6
+    check(mixed["gapRows"] == 45 and mixed["segs"] == 14, f"half-gap trip: the section count is unchanged from bd91662 (14), got {mixed['segs']}")
+    check(mixed["scoredMaxLat"] <= LIM and mixed["sectionMaxLat"] <= LIM and mixed["eventMaxLat"] <= LIM, f"every scored section, section and event lies within the motion half (to {mixed['scoredMaxLat']:.5f}, {mixed['sectionMaxLat']:.5f}, {mixed['eventMaxLat']:.5f}; bound {LIM:.5f})")
+    check(len(mixed["dayList"]) == 1 and mixed["dayList"][0] == "2023-11-16" and not mixed["defects"] and not mixed["events"], f"one survey day (the trip's own), no defect, no disturbance or event {mixed['dayList']}")
+    check(mixed["pathEndLat"] >= 54 + 88 * 0.00012 and mixed["pathEndLat"] <= END and mixed["pathStartLat"] <= 54 + 0.0005, f"F3: the outline now runs to the full trip end including the gap rows (to {mixed['pathEndLat']:.5f}, trip end {54 + 89 * 0.00012:.5f}); scoring above is unchanged")
     check(not page.errors, "import: no JS errors" + ("" if not page.errors else ": " + "; ".join(page.errors)))
 
 # ---------- repeated lines are counted, history survives ----------

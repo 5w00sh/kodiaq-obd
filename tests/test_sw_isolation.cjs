@@ -1,11 +1,19 @@
 // Proves that activating either app's service worker cannot delete the other's caches (shared origin).
 // Runs the real sw.js files in a vm sandbox with a fake CacheStorage. The V2 worker is read (never written) from
-// $KODIAQ_V2_SW or ~/kodiaq-obd-v2/sw.js when present; its documented cache names are always tested as fixtures.
+// ~/kodiaq-obd-v2/sw.js (or $KODIAQ_V2_SW, which is reported as an OVERRIDE). Exit codes: 0 = every check ran and passed; 1 = a check failed;
+// 3 = INCOMPLETE (V2 worker missing, an override, or not recognisably the real worker, so the V2 checks did not run on the real thing). INCOMPLETE is never a pass.
+// Kept until V2's Pages deployment is taken down (V2 and V1 share one origin); the V2 sw.js is only ever read.
 const assert = require('node:assert/strict'), vm = require('node:vm'), fs = require('node:fs'), path = require('node:path'), os = require('node:os');
 const V1_SRC = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 const CURRENT = V1_SRC.match(/const C = '([^']+)'/)[1];      // the worker's own current cache name: never hard-coded here, so version bumps do not break the test
-const v2Path = process.env.KODIAQ_V2_SW || path.join(os.homedir(), 'kodiaq-obd-v2', 'sw.js');
+const crypto = require('node:crypto'), sha = b => crypto.createHash('sha256').update(b).digest('hex');
+const defaultV2 = path.join(os.homedir(), 'kodiaq-obd-v2', 'sw.js'), override = !!process.env.KODIAQ_V2_SW, v2Path = process.env.KODIAQ_V2_SW || defaultV2;
 const V2_SRC = fs.existsSync(v2Path) ? fs.readFileSync(v2Path, 'utf8') : null;
+const EXPECTED = 5, why = [];      // checks this file defines (discovered); `n` counts those that ran and passed
+const real = V2_SRC && /kodiaq-intelligence-v2-shell-/.test(V2_SRC) && /caches\.delete/.test(V2_SRC) && /addEventListener\(\s*['"]activate['"]/.test(V2_SRC);
+if (!V2_SRC) why.push('V2 worker not found'); else { if (override) why.push('V2 worker taken from KODIAQ_V2_SW (an override, not the sibling checkout)'); if (!real) why.push('the V2 file is not recognisably the real worker (a stand-in?)'); }
+console.log('INPUT V1 worker: ' + path.join(__dirname, '..', 'sw.js') + ' sha256 ' + sha(V1_SRC).slice(0, 16) + ' cache ' + CURRENT);
+console.log('INPUT V2 worker: ' + v2Path + (V2_SRC ? ' sha256 ' + sha(V2_SRC).slice(0, 16) + ' bytes ' + V2_SRC.length : ' (missing)') + ' source: ' + (override ? 'override' : 'sibling checkout') + ' recognised as real: ' + !!real);
 // Names each app really creates (V1: kodiaq-obd-v<N>; V2: kodiaq-intelligence-v2-shell-<semver>) plus hostile look-alikes.
 const V1_NAMES = ['kodiaq-obd-v2', 'kodiaq-obd-v9', 'kodiaq-obd-v20', 'kodiaq-obd-v21', 'kodiaq-obd-v22'];   // older V1 releases; CURRENT is added where needed
 const V2_NAMES = ['kodiaq-intelligence-v2-shell-2.0.0-alpha.1', 'kodiaq-intelligence-v2-shell-2.0.0-alpha.2'];
@@ -34,7 +42,7 @@ const sorted = s => [...s].sort();
     for (const v of V2_NAMES) assert.equal(OWN.test(v), false, v);
     for (const v of V1_NAMES) assert.equal(OWN.test(v), true, v);
   });
-  if (!V2_SRC) { console.log('SKIP V2 worker not found at ' + v2Path + ' (fixture names above still pin the contract)'); }
+  if (!V2_SRC || !real) { console.log('NOT RUN: the 2 V2 checks (' + why.join('; ') + ')'); }
   else {
     await check('V2 activation (real sw.js) removes only its own old caches and keeps every V1 cache', async () => {
       const after = await activate(V2_SRC, 'https://example.github.io/kodiaq-obd-v2/', [...V1_NAMES, ...V2_NAMES.slice(0, 1), ...LOOKALIKES]);
@@ -55,5 +63,7 @@ const sorted = s => [...s].sort();
     for (const f of list) if (f !== './') assert.ok(fs.existsSync(path.join(__dirname, '..', f)), f);
     for (const f of fs.readdirSync(path.join(__dirname, '..', 'road')).filter(f => /\.(js|css|gz|txt)$/.test(f))) assert.ok(list.includes('./road/' + f), 'not precached: ' + f);
   });
-  console.log(n + ' service-worker isolation checks passed');
+  console.log('discovered ' + EXPECTED + ', executed ' + n + ', passed ' + n + ', failed 0, skipped ' + (EXPECTED - n));
+  if (n !== EXPECTED || why.length) { console.log('INCOMPLETE: ' + (why.join('; ') || 'not every check ran')); process.exit(3); }
+  console.log(n + ' service-worker isolation checks passed (real V2 worker)');
 })().catch(e => { console.error('FAIL', e.message); process.exit(1); });

@@ -9,7 +9,7 @@ with --full, the complete Imperial and Metric regression suites and the upgrade/
   python3 tools/release_gate.py --update-sbom             rewrite docs/SBOM.json hashes after an intentional change to a vendored file
 
 Private inputs (never printed): KODIAQ_PRIVATE_TERMS, KODIAQ_PRIVATE_POINTS. Exit status 0 only when every check passed and nothing is INCOMPLETE."""
-import argparse, hashlib, json, os, re, subprocess, sys
+import argparse, datetime, hashlib, json, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 results = []                                   # (status, name, detail)  status: PASS FAIL INCOMPLETE
@@ -27,7 +27,9 @@ if a.update_sbom:
     s = json.load(open(SBOM))
     for c in s["components"]:
         for f in c["files"]: f["sha256"] = sha(f["path"])
-    json.dump(s, open(SBOM, "w"), indent=2); open(SBOM, "a").write("\n"); print("SBOM hashes rewritten"); sys.exit(0)
+    # F5: the label and date follow the build too (the gate fails when the label differs from APP_VERSION)
+    s["app"] = "Kodiaq OBD " + re.search(r"const APP_VERSION = '([^']+)'", read("index.html")).group(1); s["generated"] = datetime.date.today().isoformat()
+    json.dump(s, open(SBOM, "w"), indent=2); open(SBOM, "a").write("\n"); print("SBOM hashes, label and date rewritten"); sys.exit(0)
 
 # 1. working tree and identity
 rc, out = sh("git status --porcelain"); rec("PASS" if not out.strip() else "FAIL", "working tree is clean (the gate tests exactly what would be committed)", "" if not out.strip() else f"{len(out.splitlines())} changed path(s)")
@@ -54,6 +56,7 @@ rec("PASS" if not re.search(r'<(script|link)[^>]+(src|href)="https?://', html) e
 
 # 3. vendored software: licence file, hashes and versions against the bill of materials
 sbom = json.load(open(os.path.join(ROOT, SBOM)))
+rec("PASS" if sbom.get("app") == "Kodiaq OBD " + ver else "FAIL", "the software bill of materials names this build (label equals APP_VERSION)", f"SBOM '{sbom.get('app')}' vs APP_VERSION '{ver}'")
 bad = []
 for c in sbom["components"]:
     for f in c["files"]:
@@ -98,8 +101,12 @@ rec("PASS" if points and points.group(1).startswith("checked") else "INCOMPLETE"
 
 # 6. quick tests (always) and the full suites (--full)
 NODE = subprocess.run(["bash", "-c", "command -v node || python3 -c 'import playwright,os;print(os.path.join(os.path.dirname(playwright.__file__),\"driver\",\"node\"))'"], capture_output=True, text=True).stdout.strip()
-quick = [f"{NODE} tests/test_report_leaks.cjs", f"{NODE} tests/test_fuelledger.cjs", f"{NODE} tests/test_privacy_core.cjs", f"{NODE} tests/test_core_parity.cjs", f"{NODE} tests/test_sw_isolation.cjs",
+quick = [f"{NODE} tests/test_report_leaks.cjs", f"{NODE} tests/test_fuelledger.cjs", f"{NODE} tests/test_privacy_core.cjs",
          "cd tests && python3 test_driver_safety.py", "cd tests && python3 test_reporting.py", "cd tests && python3 test_pdf_render.py"]
+# test_core_parity.cjs is retired (V2 is being retired; tests/test_golden.cjs pins the shared algorithms' behaviour). The isolation test stays until V2's Pages deployment is gone.
+rc, out = sh(f"{NODE} tests/test_sw_isolation.cjs"); inputs = " | ".join(l[6:90] for l in out.splitlines() if l.startswith("INPUT ")); counts = next((l for l in out.splitlines() if l.startswith("discovered")), "no count line")
+print(out.strip())
+rec("PASS" if rc == 0 else "INCOMPLETE" if rc == 3 else "FAIL", "test test_sw_isolation.cjs (real V2 worker, every check executed)", counts if rc != 0 else counts)
 for c in quick:
     rc, out = sh(c); name = c.split()[-1] if "cd tests" not in c else c.split("&& ")[1]
     rec("PASS" if rc == 0 else "FAIL", "test " + name, "" if rc == 0 else out.strip().splitlines()[-1][:80])

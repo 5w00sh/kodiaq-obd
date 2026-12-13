@@ -906,6 +906,19 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 let port, reader, writer, buf = '', running = false, demo = false;
 let samples = [], latest = {}, lastLog = 0;
 const latestAt = {};                                                // diag.3: when each value was last really read (a gap row never repeats an old one)
+// diag.3 fix-up F1: a recorded second may only carry a value that was RECEIVED no later than the end of that second. A single "latest" value is not enough: after a timer stall the newest
+// reading arrives after the seconds it would be written into. So every real reading is also kept with its receive time for 30 s (readHist), and so is every GPS fix (fixHist).
+// readAt(k, sec, ms): the newest reading of k received by the end of second `sec`, and no more than `ms` before that end; else null (the field stays empty, nothing is carried forward).
+const readHist = {}, fixHist = [];
+const FRESH_MS = 5000;                                              // freshness of speed, rpm, fuel rate and the regen flag in a recorded second
+// DELIBERATE EXCEPTION: coolant is a slow PID (read about every 5th loop pass) and changes over minutes, so a 5 s window would blank it in most rows. It keeps a 15 s window
+// (still never assigned to a second before it was received). Recorded in PENDING.md (F1).
+const COOLANT_FRESH_MS = 15000;
+function noteRead(k, v){ const now = Date.now(), a = readHist[k] || (readHist[k] = []); a.push([now, v]); while (a.length > 1 && a[0][0] < now - 30000) a.shift(); }
+function readAt(k, sec, ms){ const a = readHist[k]; if (!a) return null; const end = (sec + 1) * 1000;
+  for (let i = a.length - 1; i >= 0; i--){ if (a[i][0] <= end) return end - a[i][0] < ms ? a[i][1] : null; } return null; }
+function noteFix(f){ fixHist.push(f); while (fixHist.length > 1 && fixHist[0].t < Date.now() - 30000) fixHist.shift(); }
+function fixAt(sec, ms){ const end = (sec + 1) * 1000; for (let i = fixHist.length - 1; i >= 0; i--){ if (fixHist[i].t <= end) return end - fixHist[i].t < ms ? fixHist[i] : null; } return null; }
 const supported = SIM || 'serial' in navigator;
 if (!supported) $('nosupport').style.display = 'block';
 
@@ -1515,7 +1528,7 @@ function parse78(b){ // A: sensor-present bits, then 4 sensors × 2 bytes: (256X
   return mx;
 }
 async function readDpf(){
-  if (supportedPids.has('8B')){ const raw = await rawPid('8B'); if (!dpf.logged8B && raw){ log('8B raw: '+raw.map(x=>x.toString(16).padStart(2,'0')).join(' ')); dpf.logged8B = true; } const r = parse8B(raw); if (r){ dpf.flag8B = r.regenSupported ? r.active : null; dpf.trigger = r.trigger; dpf.avgKm = r.avgKm; } }
+  if (supportedPids.has('8B')){ const raw = await rawPid('8B'); if (!dpf.logged8B && raw){ log('8B raw: '+raw.map(x=>x.toString(16).padStart(2,'0')).join(' ')); dpf.logged8B = true; } const r = parse8B(raw); if (r){ dpf.flag8B = r.regenSupported ? r.active : null; dpf.trigger = r.trigger; dpf.avgKm = r.avgKm; dpf.at8B = Date.now(); } }
   if (supportedPids.has('78')){ dpf.egt = parse78(await rawPid('78')); }
 }
 function dpfUpdate(dtH){
@@ -1541,6 +1554,9 @@ function dpfUpdate(dtH){
   dpf.src = dpf.flag8B === true ? 'car' : heur ? 'learned' : null;
   if (dpf.active && !was){ dpf.since = Date.now(); dpf.km0 = tripKm(); dpf.tripRegen = true; log('DPF regen started ('+dpf.src+')'); }
   if (!dpf.active && was){ logRegen(true); }
+  // diag.3 fix-up F1: the flag written into a road row is derived, so it needs an age too: it counts only while the car's own 8B status is recent (it is read about every 8th pass, so 30 s),
+  // and a learned (heuristic) flag only while this evaluation itself is recent (the readHist entry expires after FRESH_MS).
+  noteRead('regen', dpf.active && (dpf.flag8B !== true || Date.now() - (dpf.at8B || 0) < 30000) ? 1 : 0);
 }
 function logRegen(completed){
   if (!dpf.since) return;
@@ -1664,11 +1680,11 @@ async function loop(){
           if (!running) break;
           if (unsupported.has(name) || (supportedPids.size && !supportedPids.has(p.pid))) { show(name,null); continue; }
           if (!p.fast && tick%5) continue;
-          const v = await readPid(name); if (!running) break; latest[name]=v; if (v != null) latestAt[name] = Date.now(); show(name,v);
+          const v = await readPid(name); if (!running) break; latest[name]=v; if (v != null){ latestAt[name] = Date.now(); noteRead(name, v); } show(name,v);
         }
         if (!running) break;                                              // Stop pressed mid-read: never repaint over the cleared tiles
         if (tick%5===0) fuelSample(latest.fuel);
-        if (fuelMethod){ curLph = await readFuelLph(); if (!running) break; if (curLph != null) latestAt.lph = Date.now(); }
+        if (fuelMethod){ curLph = await readFuelLph(); if (!running) break; if (curLph != null){ latestAt.lph = Date.now(); noteRead('lph', curLph); } }
         const dtH = integrate(latest.speed, curLph); styleUpdate(dtH);
         if (tick%8===0 && (supportedPids.has('8B') || supportedPids.has('78'))) await readDpf();
         if (!running) break;
@@ -2403,7 +2419,7 @@ function onFix(p){
   const f = {lat:c.latitude, lon:c.longitude, acc:c.accuracy==null ? 999 : c.accuracy, alt:c.altitude, altAcc:c.altitudeAccuracy, spd:c.speed, hdg:c.heading, t:now, v:null};
   G.fixes++; G.lastGood = now; saveLoc(f);
   const fine = f.acc <= 35, prev = G.fine ? G.fix : null;
-  G.fix = f; G.fine = fine;
+  G.fix = f; G.fine = fine; noteFix(f);
   wxMaybe(f);
   if (!fine){ setGpsState('coarse'); updateGpsUi(); return; }                       // Wi-Fi/cell fix: fine for weather + theme, not for speed/hills/limits
   setGpsState('ok');
@@ -2615,7 +2631,7 @@ const RR = (function(){
   const o = { CAP: 50e6, noiseMs: 33000, noiseSettle: 3, on: !!store.get('roadMap', false), listening: false, perm: 'ok', warn: '', sensorSeen: false, startedAt: 0, rowsThisTrip: 0, noiseDone: false };
   let db = null, cur = null, acc = null, gv = null, prev = null, idleSecs = 0, nz = null;
   // ---- v6.7.5-diag motion-sensor diagnostics (observation only: no behaviour change) ----
-  const D = {ev: 0, nul: 0, evPrev: 0, nulPrev: 0, rate: 0, nrate: 0, last: 0, att: 0, det: 0, attachAt: 0, evSince: 0, silent: false, silentAt: 0, syncCalls: 0, lastSync: 0, connectAt: 0, liveSince: 0, warnedNoAttach: false};
+  const D = {lastGood: 0, ev: 0, nul: 0, evPrev: 0, nulPrev: 0, rate: 0, nrate: 0, last: 0, att: 0, det: 0, attachAt: 0, evSince: 0, silent: false, silentAt: 0, syncCalls: 0, lastSync: 0, connectAt: 0, liveSince: 0, warnedNoAttach: false};
   const dlog = m => diagLog('Motion', m);
   // ---- v6.1.7: the saved setting is the user's INTENT. Nothing but their own tap on the button may change it: a permission problem only changes `o.perm`. ----
   const needsPerm = () => typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
@@ -2695,19 +2711,19 @@ const RR = (function(){
     const a = acc; acc = null; if (!a || a.n < 1) return;
     o.sensorSeen = true;
     if (a.sec <= lastSec) return;                                          // already written as a row without motion
-    const g = gv ? Math.hypot(...gv) : 9.81, f = x => +x.toFixed(3), fx = G.fix && Date.now() - G.fix.t < 15000 ? G.fix : null;
+    const g = gv ? Math.hypot(...gv) : 9.81, f = x => +x.toFixed(3), fx = fixAt(a.sec, 15000), sp = readAt('speed', a.sec, FRESH_MS), rp = readAt('rpm', a.sec, FRESH_MS), lp = readAt('lph', a.sec, FRESH_MS), cl = readAt('coolant', a.sec, COOLANT_FRESH_MS);
     const row = {t: a.sec * 1000, lat: fx ? +fx.lat.toFixed(6) : null, lon: fx ? +fx.lon.toFixed(6) : null, acc: fx ? Math.round(fx.acc) : null,
-      speed: latest.speed != null ? +latest.speed.toFixed(1) : null, rpm: latest.rpm != null ? Math.round(latest.rpm) : null, n: a.n,
+      speed: sp != null ? +sp.toFixed(1) : null, rpm: rp != null ? Math.round(rp) : null, n: a.n,
       vRms: f(Math.sqrt(a.s2 / a.n)), vPp: f(a.max - a.min), jerkMax: f(a.jerk), rollRms: f(Math.sqrt(a.rg / a.n)), pitchRms: f(Math.sqrt(a.rb / a.n)), yawRms: f(Math.sqrt(a.ra / a.n)),
       gx: f(a.gx / a.n), gy: f(a.gy / a.n), gz: f(a.gz / a.n), touched: isTouched(a.sec) || a.off};
     const waves = RoadWaves.take(); if (waves.length) row.waveforms = waves;             // raw snippets around real impulses only (never reconstructed)
     if (G.roadName) row.roadName = G.roadName;
     // v6.5.0 synchronised fuel capture: OPTIONAL fields on the same 1 Hz row (no schema change; CSV columns unchanged; readers ignore unknown fields). lph is the RAW OBD reading:
     // the pump-calibration factor is stored beside it (fcal), never pre-applied, and the source is labelled. Nothing is invented: absent reading = absent field.
-    if (fuelMethod && curLph != null){ row.lph = +curLph.toFixed(3); row.fcal = +cal.toFixed(4); row.fsrc = {rate5E: 'obd-pid5E', rate9D: 'obd-pid9D', mafLambda: 'estimate'}[fuelMethod] || 'estimate'; }
-    if (latest.coolant != null) row.coolant = latest.coolant;
+    if (fuelMethod && lp != null){ row.lph = +lp.toFixed(3); row.fcal = +cal.toFixed(4); row.fsrc = {rate5E: 'obd-pid5E', rate9D: 'obd-pid9D', mafLambda: 'estimate'}[fuelMethod] || 'estimate'; }
+    if (cl != null) row.coolant = cl;
     if (fx && fx.alt != null && fx.altAcc != null && fx.altAcc <= 20) row.alt = Math.round(fx.alt * 10) / 10;           // gradient needs a trustworthy altitude
-    if (dpf.active) row.regen = 1;
+    if (readAt('regen', a.sec, FRESH_MS) === 1) row.regen = 1;
     // mount-noise sample: 30 s of raw motion at engine idle while stationary (for later calibration)
     const still = (latest.speed || 0) < 2 && (latest.rpm || 0) >= 300 && (latest.rpm || 0) < 1500;
     idleSecs = still ? idleSecs + 1 : 0; if (!still) nz = null;
@@ -2721,19 +2737,21 @@ const RR = (function(){
     if (cur.chunk.length >= 33) flush().catch(()=>{}); else view();
   }
   // ---- diag.3: a row for every recorded second even without motion data, so route and speed survive and the gap is explicit. Nothing is carried over: old GPS / OBD values stay empty. ----
+// diag.3 fix-up F1: a row for second S may only hold a value received by the end of S (readAt / fixAt). A SHORT backlog (up to 2 s of held-back timers) is written as ordinary gap rows, each with
+// only what was really received by then. A LONGER stall (the page was frozen or throttled) is NOT written second by second: we cannot say what the page saw, so only the newest second is
+// written (and its fields are empty unless something really was received by its end) and "recorder stalled: no rows for N s" is logged. Consumers see a gap in `t`, never invented seconds.
   let lastSec = 0, beatFrom = 0, stalled = 0, stallLogged = 0;
   function gapRow(sec){
-    const now = Date.now(), st = (sec + 1) * 1000 > fsAt ? fs : fsPrev, reason = st === 'focused' ? 'none' : st;
-    const fresh = (k, ms) => latestAt[k] != null && now - latestAt[k] < ms;
-    const fx = reason !== 'hidden' && G.fix && now - G.fix.t < 5000 ? G.fix : null;
+    const st = (sec + 1) * 1000 > fsAt ? fs : fsPrev, reason = st === 'focused' ? 'none' : st;
+    const fx = reason !== 'hidden' ? fixAt(sec, FRESH_MS) : null, sp = readAt('speed', sec, FRESH_MS), rp = readAt('rpm', sec, FRESH_MS), lp = readAt('lph', sec, FRESH_MS), cl = readAt('coolant', sec, COOLANT_FRESH_MS);
     const row = {t: sec * 1000, lat: fx ? +fx.lat.toFixed(6) : null, lon: fx ? +fx.lon.toFixed(6) : null, acc: fx ? Math.round(fx.acc) : null,
-      speed: latest.speed != null && fresh('speed', 5000) ? +latest.speed.toFixed(1) : null, rpm: latest.rpm != null && fresh('rpm', 5000) ? Math.round(latest.rpm) : null, n: 0,
+      speed: sp != null ? +sp.toFixed(1) : null, rpm: rp != null ? Math.round(rp) : null, n: 0,
       vRms: null, vPp: null, jerkMax: null, rollRms: null, pitchRms: null, yawRms: null, gx: null, gy: null, gz: null, touched: isTouched(sec) || reason !== 'none', motion: 'unavailable', reason};
     if (fx && G.roadName) row.roadName = G.roadName;
-    if (fuelMethod && curLph != null && fresh('lph', 5000)){ row.lph = +curLph.toFixed(3); row.fcal = +cal.toFixed(4); row.fsrc = {rate5E: 'obd-pid5E', rate9D: 'obd-pid9D', mafLambda: 'estimate'}[fuelMethod] || 'estimate'; }
-    if (latest.coolant != null && fresh('coolant', 15000)) row.coolant = latest.coolant;
+    if (fuelMethod && lp != null){ row.lph = +lp.toFixed(3); row.fcal = +cal.toFixed(4); row.fsrc = {rate5E: 'obd-pid5E', rate9D: 'obd-pid9D', mafLambda: 'estimate'}[fuelMethod] || 'estimate'; }
+    if (cl != null) row.coolant = cl;
     if (fx && fx.alt != null && fx.altAcc != null && fx.altAcc <= 20) row.alt = Math.round(fx.alt * 10) / 10;
-    if (dpf.active) row.regen = 1;
+    if (readAt('regen', sec, FRESH_MS) === 1) row.regen = 1;
     idleSecs = 0; nz = null;
     addRow(row);
   }
@@ -2743,14 +2761,14 @@ const RR = (function(){
     if (acc && acc.sec < now - 1) second();                                // the motion stream stopped part-way through a second
     const to = now - 2; let from = Math.max(lastSec + 1, beatFrom);
     if (from > to) return;
-    if (to - from > 2){ stalled += to - from; from = to;                   // the browser held the timers back: say so, invent nothing
+    if (to - from > 2){ stalled += to - from; from = to;                   // the browser held the timers back: say so, invent nothing (the seconds in between are not written, see F1 above)
       if (realNow() - stallLogged > 60000){ dlog('recorder stalled: no rows for ' + stalled + ' s (' + pageState() + ')'); stalled = 0; stallLogged = realNow(); } }
     for (let s = from; s <= to; s++) gapRow(s);
   }
   setInterval(beat, 1000);
   // after focus returns, give the events 3 s to resume by themselves (recorded as such) before one re-attach
   function focusBack(){ setTimeout(() => { if (o.listening && focusState() === 'focused' && Date.now() - (D.last || D.attachAt) > 2500){ dlog('no events 3 s after focus returned: re-attaching the listener'); window.removeEventListener('devicemotion', onMotion); window.addEventListener('devicemotion', onMotion); } }, 3000); }
-  function banner(){ const el = document.getElementById('motionBar'); if (el) el.classList.toggle('show', !!(o.on && running && !demo && focusState() !== 'focused' && Date.now() - D.last > 3000)); }
+  function banner(){ const el = document.getElementById('motionBar'); if (el) el.classList.toggle('show', !!(o.on && running && !demo && focusState() !== 'focused' && Date.now() - D.lastGood > 3000)); }   // F2: time since the last NON-NULL sample (null-only events are not motion)
   async function saveNoise(z){
     store.set('roadHas', true); await open(); const bytes = z.data.length * 9, id = Date.now();
     const t = ST('noise', 'readwrite'); t.objectStore('noise').put({id, t: z.t0, tripId: cur ? cur.id : null, rpm: z.rpm, coolant: z.coolant, n: z.data.length / 7, cols: 'dtMs,ax,ay,az,alpha,beta,gamma', bytes, data: z.data}); await done(t);
@@ -2759,7 +2777,7 @@ const RR = (function(){
   }
   function onMotion(e){
     const a = e.accelerationIncludingGravity, r = e.rotationRate, isNull = !a || a.x == null || a.y == null || a.z == null;
-    D.ev++; D.last = Date.now(); if (isNull) D.nul++;
+    D.ev++; D.last = Date.now(); if (isNull) D.nul++; else D.lastGood = D.last;
     if (D.evSince++ === 0) dlog('first event ' + (D.last - D.attachAt) + ' ms after the listener was attached' + (isNull ? ' (values are null)' : ''));
     if (isNull) return;
     const now = Date.now(), sec = Math.floor(now / 1000), pn = performance.now();
@@ -2780,7 +2798,7 @@ const RR = (function(){
     const w = o.on && running && !demo && !want; if (w !== !!o.waitShown){ o.waitShown = w; setTimeout(view, 0); }
     let changed = false; D.syncCalls++; D.lastSync = Date.now();
     if (want && !o.listening){ window.addEventListener('devicemotion', onMotion); o.listening = true; o.startedAt = Date.now(); o.sensorSeen = false; changed = true;
-      D.att++; D.attachAt = Date.now(); D.evSince = 0; D.last = 0; D.silent = false; dlog('listener attached' + (D.connectAt ? ' ' + ((D.attachAt - D.connectAt) / 1000).toFixed(1) + ' s after connecting' : '') + ' (' + pageState() + ')'); }
+      D.att++; D.attachAt = Date.now(); D.evSince = 0; D.last = 0; D.silent = false; D.lastGood = 0; dlog('listener attached' + (D.connectAt ? ' ' + ((D.attachAt - D.connectAt) / 1000).toFixed(1) + ' s after connecting' : '') + ' (' + pageState() + ')'); }
     if (!want && o.listening){ RoadWaves.reset(); window.removeEventListener('devicemotion', onMotion); o.listening = false; acc = null; prev = null; nz = null; flush(true).catch(()=>{}); changed = true;
       D.det++; dlog('listener detached: ' + (why() || 'unknown') + ' (after ' + D.evSince + ' events)'); }
     if (changed) view();

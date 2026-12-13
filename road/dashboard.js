@@ -127,7 +127,7 @@ const RoadDashboard=(()=>{
       ids:[],dates:[t.date],rr:t.rr,paths:t.route?.length?[t.route.map(p=>p.slice(0,2))]:[],segments:[]}));
     for(const meta of recordings){
       if(rev!==generation)return;
-      const p=await RoadStore.profile(meta,(id,rows)=>job('profile',id,rows));
+      const p=await RoadStore.profile(meta,(id,rows,all)=>job('profile',id,rows,all));
       let j=all.find(x=>x.dates.length && (meta.id===x.rr || meta.start<=x.end+5000 && meta.end>=x.start-5000));
       if(!j){j={id:'road:'+meta.id,start:meta.start,end:meta.end,ids:[],dates:[],paths:[],segments:[]};all.push(j);}
       j.events=(j.events||[]).concat(await eventsFor(meta));
