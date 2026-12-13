@@ -59,4 +59,12 @@ check(bad({LOG_KEY: log(near + [line(300)])}, {LOG_KEY: log(near)}) == [], "299 
 check(bad({LOG_KEY: log(near[1:] + [line(300), line(301)])}, {LOG_KEY: log(near)}) == [], "seeded cap-boundary history (299): two appended, one oldest trimmed to hit the cap passes")
 check(bad({LOG_KEY: log(near[2:] + [line(300), line(301)])}, {LOG_KEY: log(near)}) == [LOG_KEY], "299 history: trimming more than the cap needs fails")
 check(bad({LOG_KEY: log(near[1:] + [line(300)])}, {LOG_KEY: log(near)}) == [LOG_KEY], "299 history: oldest dropped although the log is below the cap fails")
+# C1 (fix-up 2): a repeat's `last` may only move FORWARD from the entry's own previous `last` (not merely past its first time)
+rep = [line(i) for i in range(5)] + [line(5, n=3, last="2026-01-01T00:05:00.000Z")]
+check(bad(with_log([*rep[:-1], d(rep[-1], n=4, last="2026-01-01T00:06:00.000Z")]), with_log(rep)) == [], "C1: a repeat whose last time moves forward passes")
+check(bad(with_log([*rep[:-1], d(rep[-1], n=3, last="2026-01-01T00:05:00.000Z")]), with_log(rep)) == [], "C1: an unchanged repeated entry passes")
+check(bad(with_log([*rep[:-1], d(rep[-1], n=3, last="2026-01-01T00:00:10.000Z")]), with_log(rep)) == [LOG_KEY], "C1: a repeat whose last time moves BACKWARDS (count unchanged) fails")
+check(bad(with_log([*rep[:-1], d(rep[-1], n=4, last="2026-01-01T00:04:00.000Z")]), with_log(rep)) == [LOG_KEY], "C1: a count increase with an earlier last time fails")
+# ACCEPTED LIMIT (PENDING.md): 300 genuinely new appends that evict every old entry look like a replaced log and are rejected (a conservative false fail)
+check(bad({LOG_KEY: log([line(1000 + i) for i in range(300)])}, at_cap) == [LOG_KEY], "ACCEPTED LIMIT: 300 legitimate new appends that evict all old entries are (conservatively) rejected")
 print("ALL OK")

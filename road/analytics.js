@@ -46,19 +46,23 @@ const RoadModel = (() => {
   }
   // F3 (diag.3 fix-up): the route outline, and with it the trip's endpoints that private-place detection uses, is built from EVERY row that has a GPS fix, including the rows without
   // motion data (n = 0). Only scoring, sections and events use the filtered rows. Without this a trip whose first or last minutes were gap rows lost its real start/end.
+  // Fix-up 2 (P1): the outline is downsampled (every 4th point), but the FIRST and the LAST valid GPS fix of every path are always kept, so the endpoints that private-place detection reads
+  // (the first point of the first path and the last point of the last path) are the true first and last fixes, never a nearby downsampled point.
   function pathsOf(all) {
-    const data=all.filter(r=>Number.isFinite(r.t)).sort((a,b)=>a.t-b.t), paths=[]; let path=null, last=null;
+    const data=all.filter(r=>Number.isFinite(r.t)).sort((a,b)=>a.t-b.t), paths=[]; let path=null, last=null, pending=null;
+    const close=()=>{ if(path && pending) path.push(pending); pending=null; };
     for(let i=0;i<data.length;i++) {
       const r=data[i];
-      if(!gps(r)) {last=path=null; continue;}
+      if(!gps(r)) {close(); last=path=null; continue;}
       const breaks=!last || r.t-last.t>6000 || r.t<=last.t || Math.abs(r.lon-last.lon)>1;
-      if(breaks){path=[]; paths.push(path);}
+      if(breaks){close(); path=[]; paths.push(path);}
       last=r;
-      if(!path.length || i%4===0 || i===data.length-1) path.push([r.lat,r.lon]);
+      if(!path.length || i%4===0 || i===data.length-1){path.push([r.lat,r.lon]); pending=null;} else pending=[r.lat,r.lon];
     }
+    close();
     return paths;
   }
-  const PROFILE_MODEL = 2;      // F4: bump when profile() output changes; road/storage.js recomputes any cached profile with another model
+  const PROFILE_MODEL = 3;      // F4: bump when profile() output changes (3: outlines keep the true last fix of every path); road/storage.js recomputes any cached profile with another model
   function profile(id, rows, all) {
     const data=rows.slice().filter(r=>Number.isFinite(r.t)).sort((a,b)=>a.t-b.t);
     const idle=data.filter(r=>r.speed!=null && r.speed<2 && r.n>=12 && Number.isFinite(r.vRms) && r.vRms>=0 && !r.touched).map(r=>r.vRms);

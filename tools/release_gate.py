@@ -12,6 +12,8 @@ Private inputs (never printed): KODIAQ_PRIVATE_TERMS, KODIAQ_PRIVATE_POINTS. Exi
 import argparse, datetime, hashlib, json, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+from gate_logic import status_for_rc, sbom_date_status, exit_code
 results = []                                   # (status, name, detail)  status: PASS FAIL INCOMPLETE
 def rec(status, name, detail=""): results.append((status, name, detail)); print(f"{status:10} {name}" + (f"  [{detail}]" if detail else ""))
 def sh(cmd, env=None, check=False):
@@ -57,6 +59,8 @@ rec("PASS" if not re.search(r'<(script|link)[^>]+(src|href)="https?://', html) e
 # 3. vendored software: licence file, hashes and versions against the bill of materials
 sbom = json.load(open(os.path.join(ROOT, SBOM)))
 rec("PASS" if sbom.get("app") == "Kodiaq OBD " + ver else "FAIL", "the software bill of materials names this build (label equals APP_VERSION)", f"SBOM '{sbom.get('app')}' vs APP_VERSION '{ver}'")
+rc, cd = sh("git log -1 --format=%cs HEAD")                  # fix-up 2 (G3): the SBOM must not be older than the commit it describes
+rec(sbom_date_status(sbom.get("generated"), cd.strip()) if rc == 0 else "FAIL", "the software bill of materials is dated on or after the commit being gated", f"SBOM {sbom.get('generated')} vs commit {cd.strip()}")
 bad = []
 for c in sbom["components"]:
     for f in c["files"]:
@@ -106,20 +110,22 @@ quick = [f"{NODE} tests/test_report_leaks.cjs", f"{NODE} tests/test_fuelledger.c
 # test_core_parity.cjs is retired (V2 is being retired; tests/test_golden.cjs pins the shared algorithms' behaviour). The isolation test stays until V2's Pages deployment is gone.
 rc, out = sh(f"{NODE} tests/test_sw_isolation.cjs"); inputs = " | ".join(l[6:90] for l in out.splitlines() if l.startswith("INPUT ")); counts = next((l for l in out.splitlines() if l.startswith("discovered")), "no count line")
 print(out.strip())
-rec("PASS" if rc == 0 else "INCOMPLETE" if rc == 3 else "FAIL", "test test_sw_isolation.cjs (real V2 worker, every check executed)", counts if rc != 0 else counts)
+rec(status_for_rc(rc), "test test_sw_isolation.cjs (real V2 worker, every check executed)", counts)
 for c in quick:
     rc, out = sh(c); name = c.split()[-1] if "cd tests" not in c else c.split("&& ")[1]
     rec("PASS" if rc == 0 else "FAIL", "test " + name, "" if rc == 0 else out.strip().splitlines()[-1][:80])
 if a.full:
     for label, c in [("Imperial suite (tests/run.sh)", "bash tests/run.sh"), ("Metric suite (tests/run-metric.sh)", "bash tests/run-metric.sh")]:
-        rc, out = sh(c); m = re.findall(r"(\d[\d,]*) PASS[, ]+(\d+) FAIL", out); rec("PASS" if rc == 0 else "FAIL", label, f"exit {rc}")
-    rc, out = sh(f"ROLLBACK_REF={a.base} python3 tools/verify_deploy.py {a.base}"); rec("PASS" if rc == 0 else "FAIL", "upgrade and rollback rehearsal (tools/verify_deploy.py)", f"exit {rc}")
+        rc, out = sh(c); m = re.findall(r"(\d[\d,]*) PASS[, ]+(\d+) FAIL", out); rec(status_for_rc(rc), label, f"exit {rc}")      # run.sh exits 3 when a suite was INCOMPLETE and nothing failed
+    rc, out = sh(f"ROLLBACK_REF={a.base} python3 tools/verify_deploy.py {a.base}"); rec(status_for_rc(rc), "upgrade and rollback rehearsal (tools/verify_deploy.py)", f"exit {rc}")
 else:
     rec("INCOMPLETE", "full Imperial and Metric suites and the rehearsal were NOT run (use --full before any deployment)")
 
 print()
 bad = [r for r in results if r[0] == "FAIL"]; inc = [r for r in results if r[0] == "INCOMPLETE"]
 print(f"{len([r for r in results if r[0] == 'PASS'])} passed, {len(bad)} failed, {len(inc)} incomplete")
-if bad: print("RELEASE GATE: FAILED"); sys.exit(1)
-if inc: print("RELEASE GATE: INCOMPLETE (not a pass; see the INCOMPLETE lines)"); sys.exit(2)
-print("RELEASE GATE: PASSED")
+code = exit_code(results)
+if code == 1: print("RELEASE GATE: FAILED")
+elif code == 2: print("RELEASE GATE: INCOMPLETE (not a pass; see the INCOMPLETE lines)")
+else: print("RELEASE GATE: PASSED")
+sys.exit(code)

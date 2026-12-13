@@ -1,19 +1,26 @@
 // Proves that activating either app's service worker cannot delete the other's caches (shared origin).
 // Runs the real sw.js files in a vm sandbox with a fake CacheStorage. The V2 worker is read (never written) from
-// ~/kodiaq-obd-v2/sw.js (or $KODIAQ_V2_SW, which is reported as an OVERRIDE). Exit codes: 0 = every check ran and passed; 1 = a check failed;
-// 3 = INCOMPLETE (V2 worker missing, an override, or not recognisably the real worker, so the V2 checks did not run on the real thing). INCOMPLETE is never a pass.
+// ~/kodiaq-obd-v2/sw.js, else the archived copy tests/fixtures/v2-sw.js ($KODIAQ_V2_SW is an OVERRIDE and never a pass). Exit codes: 0 = every check ran and passed; 1 = a check failed;
+// 3 = INCOMPLETE (V2 worker missing, an override, or not byte-identical to the archived real worker, so the V2 checks did not run on the real thing). INCOMPLETE is never a pass.
 // Kept until V2's Pages deployment is taken down (V2 and V1 share one origin); the V2 sw.js is only ever read.
 const assert = require('node:assert/strict'), vm = require('node:vm'), fs = require('node:fs'), path = require('node:path'), os = require('node:os');
 const V1_SRC = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 const CURRENT = V1_SRC.match(/const C = '([^']+)'/)[1];      // the worker's own current cache name: never hard-coded here, so version bumps do not break the test
 const crypto = require('node:crypto'), sha = b => crypto.createHash('sha256').update(b).digest('hex');
-const defaultV2 = path.join(os.homedir(), 'kodiaq-obd-v2', 'sw.js'), override = !!process.env.KODIAQ_V2_SW, v2Path = process.env.KODIAQ_V2_SW || defaultV2;
-const V2_SRC = fs.existsSync(v2Path) ? fs.readFileSync(v2Path, 'utf8') : null;
+// Fix-up 2 (G1): the REAL V2 worker is identified by sha256 against the archived copy tests/fixtures/v2-sw.js (a pinned file, itself checked against PINNED below), never by what the source looks like.
+// Source order: $KODIAQ_V2_SW (an override: always INCOMPLETE), else the sibling checkout ~/kodiaq-obd-v2/sw.js while it exists, else the archived copy (the official identity once V2's folder is gone).
+// Whatever is found must be byte-identical to the archived copy to count; anything else (a look-alike, an edited worker) is INCOMPLETE, never a pass.
+const ARCHIVE = path.join(__dirname, 'fixtures', 'v2-sw.js'), PINNED = '426035d0e2645226bb7b1da38f52ef7fc73a3467f33cc8651b65d63e14a83e37';
+const ARCHIVE_SRC = fs.existsSync(ARCHIVE) ? fs.readFileSync(ARCHIVE) : null;
+if (!ARCHIVE_SRC || sha(ARCHIVE_SRC) !== PINNED) { console.error('FAIL tests/fixtures/v2-sw.js is missing or is not the archived V2 worker (sha256 ' + PINNED.slice(0, 16) + '...)'); process.exit(1); }
+const sibling = path.join(os.homedir(), 'kodiaq-obd-v2', 'sw.js'), override = !!process.env.KODIAQ_V2_SW;
+const v2Path = override ? process.env.KODIAQ_V2_SW : fs.existsSync(sibling) ? sibling : ARCHIVE, source = override ? 'override' : v2Path === sibling ? 'sibling checkout' : 'archived copy';
+const V2_BYTES = fs.existsSync(v2Path) ? fs.readFileSync(v2Path) : null, V2_SRC = V2_BYTES && V2_BYTES.toString('utf8');
 const EXPECTED = 5, why = [];      // checks this file defines (discovered); `n` counts those that ran and passed
-const real = V2_SRC && /kodiaq-intelligence-v2-shell-/.test(V2_SRC) && /caches\.delete/.test(V2_SRC) && /addEventListener\(\s*['"]activate['"]/.test(V2_SRC);
-if (!V2_SRC) why.push('V2 worker not found'); else { if (override) why.push('V2 worker taken from KODIAQ_V2_SW (an override, not the sibling checkout)'); if (!real) why.push('the V2 file is not recognisably the real worker (a stand-in?)'); }
+const real = !!V2_BYTES && sha(V2_BYTES) === PINNED;
+if (!V2_SRC) why.push('V2 worker not found'); else { if (override) why.push('V2 worker taken from KODIAQ_V2_SW (an override, not the official identity)'); if (!real) why.push('the V2 file is not byte-identical to the archived worker (sha256 ' + sha(V2_BYTES).slice(0, 16) + ' vs ' + PINNED.slice(0, 16) + '): a stand-in or an edited worker'); }
 console.log('INPUT V1 worker: ' + path.join(__dirname, '..', 'sw.js') + ' sha256 ' + sha(V1_SRC).slice(0, 16) + ' cache ' + CURRENT);
-console.log('INPUT V2 worker: ' + v2Path + (V2_SRC ? ' sha256 ' + sha(V2_SRC).slice(0, 16) + ' bytes ' + V2_SRC.length : ' (missing)') + ' source: ' + (override ? 'override' : 'sibling checkout') + ' recognised as real: ' + !!real);
+console.log('INPUT V2 worker: ' + v2Path + (V2_BYTES ? ' sha256 ' + sha(V2_BYTES) + ' bytes ' + V2_BYTES.length : ' (missing)') + ' source: ' + source + ' identical to the archived worker: ' + real);
 // Names each app really creates (V1: kodiaq-obd-v<N>; V2: kodiaq-intelligence-v2-shell-<semver>) plus hostile look-alikes.
 const V1_NAMES = ['kodiaq-obd-v2', 'kodiaq-obd-v9', 'kodiaq-obd-v20', 'kodiaq-obd-v21', 'kodiaq-obd-v22'];   // older V1 releases; CURRENT is added where needed
 const V2_NAMES = ['kodiaq-intelligence-v2-shell-2.0.0-alpha.1', 'kodiaq-intelligence-v2-shell-2.0.0-alpha.2'];

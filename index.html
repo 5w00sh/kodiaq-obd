@@ -914,11 +914,22 @@ const FRESH_MS = 5000;                                              // freshness
 // DELIBERATE EXCEPTION: coolant is a slow PID (read about every 5th loop pass) and changes over minutes, so a 5 s window would blank it in most rows. It keeps a 15 s window
 // (still never assigned to a second before it was received). Recorded in PENDING.md (F1).
 const COOLANT_FRESH_MS = 15000;
-function noteRead(k, v){ const now = Date.now(), a = readHist[k] || (readHist[k] = []); a.push([now, v]); while (a.length > 1 && a[0][0] < now - 30000) a.shift(); }
+// fix-up 2 (T1): the recorder's clock is Math.floor(ms / 1000), so a reading stamped EXACTLY on a second boundary belongs to the NEXT second: every lookup is strictly `< end`.
+// `at` (optional) is the time the value was really READ when that differs from the time it is noted (the regen flag is derived from the 8B status, which is read only about every 8th pass).
+function noteRead(k, v, at){ const now = Date.now(), ts = at == null ? now : at, a = readHist[k] || (readHist[k] = []), l = a[a.length - 1];
+  if (l && (ts < l[0] || (ts === l[0] && v === l[1]))) return;       // an older reading, or the same reading noted again: nothing new
+  a.push([ts, v]); while (a.length > 1 && a[0][0] < now - 30000) a.shift(); }
 function readAt(k, sec, ms){ const a = readHist[k]; if (!a) return null; const end = (sec + 1) * 1000;
-  for (let i = a.length - 1; i >= 0; i--){ if (a[i][0] <= end) return end - a[i][0] < ms ? a[i][1] : null; } return null; }
+  for (let i = a.length - 1; i >= 0; i--){ if (a[i][0] < end) return end - a[i][0] < ms ? a[i][1] : null; } return null; }
 function noteFix(f){ fixHist.push(f); while (fixHist.length > 1 && fixHist[0].t < Date.now() - 30000) fixHist.shift(); }
-function fixAt(sec, ms){ const end = (sec + 1) * 1000; for (let i = fixHist.length - 1; i >= 0; i--){ if (fixHist[i].t <= end) return end - fixHist[i].t < ms ? fixHist[i] : null; } return null; }
+function fixAt(sec, ms){ const end = (sec + 1) * 1000; for (let i = fixHist.length - 1; i >= 0; i--){ if (fixHist[i].t < end) return end - fixHist[i].t < ms ? fixHist[i] : null; } return null; }
+// The matched road name changes with the GPS fix, so it goes through the same history rule: roadAt(sec) is the newest name set before the end of that second ('' = none).
+const roadHist = [];
+function noteRoad(n){ n = n || ''; const l = roadHist[roadHist.length - 1]; if (l && l[1] === n) return; roadHist.push([Date.now(), n]); while (roadHist.length > 1 && roadHist[0][0] < Date.now() - 30000 && roadHist[1][0] < Date.now() - 30000) roadHist.shift(); }
+function roadAt(sec){ const end = (sec + 1) * 1000; for (let i = roadHist.length - 1; i >= 0; i--) if (roadHist[i][0] < end) return roadHist[i][1]; return ''; }
+// Regen flag in a recorded second (fix-up 2, T3): the car's own 8B status counts for 30 s from the moment THAT status was read (not from the later evaluation); a flag learned from idle behaviour for 5 s.
+const REGEN_CAR_MS = 30000;
+const regenAt = sec => readAt('regenCar', sec, REGEN_CAR_MS) === 1 || readAt('regenLearn', sec, FRESH_MS) === 1 ? 1 : null;
 const supported = SIM || 'serial' in navigator;
 if (!supported) $('nosupport').style.display = 'block';
 
@@ -1554,9 +1565,10 @@ function dpfUpdate(dtH){
   dpf.src = dpf.flag8B === true ? 'car' : heur ? 'learned' : null;
   if (dpf.active && !was){ dpf.since = Date.now(); dpf.km0 = tripKm(); dpf.tripRegen = true; log('DPF regen started ('+dpf.src+')'); }
   if (!dpf.active && was){ logRegen(true); }
-  // diag.3 fix-up F1: the flag written into a road row is derived, so it needs an age too: it counts only while the car's own 8B status is recent (it is read about every 8th pass, so 30 s),
-  // and a learned (heuristic) flag only while this evaluation itself is recent (the readHist entry expires after FRESH_MS).
-  noteRead('regen', dpf.active && (dpf.flag8B !== true || Date.now() - (dpf.at8B || 0) < 30000) ? 1 : 0);
+  // diag.3 fix-up 2 (T3): the flag written into a road row is stamped with the time of the UNDERLYING reading. The car's 8B status (read about every 8th pass) counts for 30 s from when it was read,
+  // however late it is evaluated; a flag learned from idle behaviour counts for 5 s from the evaluation. regenAt() combines the two.
+  if (dpf.flag8B != null && dpf.at8B) noteRead('regenCar', dpf.flag8B === true ? 1 : 0, dpf.at8B);
+  noteRead('regenLearn', dpf.active && dpf.src === 'learned' ? 1 : 0);
 }
 function logRegen(completed){
   if (!dpf.since) return;
@@ -2343,6 +2355,7 @@ $('btnTank').onclick = setTank;
 // =====================================================================
 const G = {state:'off', active:false, mode:null, watch:null, timer:null, poll:null, fix:null, fine:false, fixes:0, lastGood:0, lastPoll:0,
            stillSince:null, paused:false, asked:store.get('gpsAsked', 0), limit:null, limCand:undefined, limN:0, perm:null};
+{ let rn = ''; Object.defineProperty(G, 'roadName', {enumerable: true, get: () => rn, set: v => { rn = v || ''; noteRoad(rn); }}); }     // every change is kept with its time (roadAt)
 let GPS_IDLE_MS = 45000;                 // stationary this long -> drop high-accuracy GPS
 const GPS_POLL_MS = 60000;               // idle: one coarse look every minute
 const MS_TO_MPH = 2.23694;
@@ -2373,6 +2386,7 @@ function gpsStop(){
   G.active = false; gpsClear(); clearInterval(G.timer); G.timer = null; clearTimeout(G.poll);
   if (G.state!=='unsupported' && G.state!=='denied') G.state = 'off';
   G.fix = null; G.fine = false; G.limit = null; G.limCand = undefined; limitUi(null); updateGpsUi();
+  fixHist.length = 0; roadHist.length = 0;                 // fix-up 2 (P2): nothing from before Stop may reach a road row after it
 }
 function startWatch(){
   if (!G.active || G.paused) return; gpsClear(); clearTimeout(G.poll);
@@ -2717,13 +2731,13 @@ const RR = (function(){
       vRms: f(Math.sqrt(a.s2 / a.n)), vPp: f(a.max - a.min), jerkMax: f(a.jerk), rollRms: f(Math.sqrt(a.rg / a.n)), pitchRms: f(Math.sqrt(a.rb / a.n)), yawRms: f(Math.sqrt(a.ra / a.n)),
       gx: f(a.gx / a.n), gy: f(a.gy / a.n), gz: f(a.gz / a.n), touched: isTouched(a.sec) || a.off};
     const waves = RoadWaves.take(); if (waves.length) row.waveforms = waves;             // raw snippets around real impulses only (never reconstructed)
-    if (G.roadName) row.roadName = G.roadName;
+    { const rn = roadAt(a.sec); if (rn) row.roadName = rn; }
     // v6.5.0 synchronised fuel capture: OPTIONAL fields on the same 1 Hz row (no schema change; CSV columns unchanged; readers ignore unknown fields). lph is the RAW OBD reading:
     // the pump-calibration factor is stored beside it (fcal), never pre-applied, and the source is labelled. Nothing is invented: absent reading = absent field.
     if (fuelMethod && lp != null){ row.lph = +lp.toFixed(3); row.fcal = +cal.toFixed(4); row.fsrc = {rate5E: 'obd-pid5E', rate9D: 'obd-pid9D', mafLambda: 'estimate'}[fuelMethod] || 'estimate'; }
     if (cl != null) row.coolant = cl;
     if (fx && fx.alt != null && fx.altAcc != null && fx.altAcc <= 20) row.alt = Math.round(fx.alt * 10) / 10;           // gradient needs a trustworthy altitude
-    if (readAt('regen', a.sec, FRESH_MS) === 1) row.regen = 1;
+    if (regenAt(a.sec) === 1) row.regen = 1;
     // mount-noise sample: 30 s of raw motion at engine idle while stationary (for later calibration)
     const still = (latest.speed || 0) < 2 && (latest.rpm || 0) >= 300 && (latest.rpm || 0) < 1500;
     idleSecs = still ? idleSecs + 1 : 0; if (!still) nz = null;
@@ -2737,8 +2751,8 @@ const RR = (function(){
     if (cur.chunk.length >= 33) flush().catch(()=>{}); else view();
   }
   // ---- diag.3: a row for every recorded second even without motion data, so route and speed survive and the gap is explicit. Nothing is carried over: old GPS / OBD values stay empty. ----
-// diag.3 fix-up F1: a row for second S may only hold a value received by the end of S (readAt / fixAt). A SHORT backlog (up to 2 s of held-back timers) is written as ordinary gap rows, each with
-// only what was really received by then. A LONGER stall (the page was frozen or throttled) is NOT written second by second: we cannot say what the page saw, so only the newest second is
+// diag.3 fix-up F1: a row for second S may only hold a value received by the end of S (readAt / fixAt). A SHORT backlog (at most 2 pending seconds) is written as ordinary gap rows, each with
+// only what was really received by then. A LONGER stall (3 or more pending seconds, i.e. a pause of 3 s or more between beats: the page was frozen or throttled) is NOT written second by second: we cannot say what the page saw, so only the newest second is
 // written (and its fields are empty unless something really was received by its end) and "recorder stalled: no rows for N s" is logged. Consumers see a gap in `t`, never invented seconds.
   let lastSec = 0, beatFrom = 0, stalled = 0, stallLogged = 0;
   function gapRow(sec){
@@ -2747,11 +2761,11 @@ const RR = (function(){
     const row = {t: sec * 1000, lat: fx ? +fx.lat.toFixed(6) : null, lon: fx ? +fx.lon.toFixed(6) : null, acc: fx ? Math.round(fx.acc) : null,
       speed: sp != null ? +sp.toFixed(1) : null, rpm: rp != null ? Math.round(rp) : null, n: 0,
       vRms: null, vPp: null, jerkMax: null, rollRms: null, pitchRms: null, yawRms: null, gx: null, gy: null, gz: null, touched: isTouched(sec) || reason !== 'none', motion: 'unavailable', reason};
-    if (fx && G.roadName) row.roadName = G.roadName;
+    { const rn = fx ? roadAt(sec) : ''; if (rn) row.roadName = rn; }
     if (fuelMethod && lp != null){ row.lph = +lp.toFixed(3); row.fcal = +cal.toFixed(4); row.fsrc = {rate5E: 'obd-pid5E', rate9D: 'obd-pid9D', mafLambda: 'estimate'}[fuelMethod] || 'estimate'; }
     if (cl != null) row.coolant = cl;
     if (fx && fx.alt != null && fx.altAcc != null && fx.altAcc <= 20) row.alt = Math.round(fx.alt * 10) / 10;
-    if (readAt('regen', sec, FRESH_MS) === 1) row.regen = 1;
+    if (regenAt(sec) === 1) row.regen = 1;
     idleSecs = 0; nz = null;
     addRow(row);
   }
@@ -2761,7 +2775,7 @@ const RR = (function(){
     if (acc && acc.sec < now - 1) second();                                // the motion stream stopped part-way through a second
     const to = now - 2; let from = Math.max(lastSec + 1, beatFrom);
     if (from > to) return;
-    if (to - from > 2){ stalled += to - from; from = to;                   // the browser held the timers back: say so, invent nothing (the seconds in between are not written, see F1 above)
+    if (to - from > 1){ stalled += to - from; from = to;                   // the browser held the timers back: say so, invent nothing (the seconds in between are not written, see F1 above)
       if (realNow() - stallLogged > 60000){ dlog('recorder stalled: no rows for ' + stalled + ' s (' + pageState() + ')'); stalled = 0; stallLogged = realNow(); } }
     for (let s = from; s <= to; s++) gapRow(s);
   }

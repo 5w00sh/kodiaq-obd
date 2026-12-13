@@ -8,13 +8,14 @@ LOG_KEY, LOG_CAP = "kobd_motionLog", 300
 REPEAT_WINDOW = 5     # diagLog counts a repeat on the last entry, or on any of the last 5 for Motion lines
 
 def _same_or_counted(o, n, counted_ok):
-    """An old entry survives unchanged; only the last REPEAT_WINDOW old entries may gain a repeat count (n up, `last` set)."""
+    """An old entry survives unchanged; only the last REPEAT_WINDOW old entries may gain a repeat count (n up, `last` set and never earlier than its previous `last`).
+    ACCEPTED LIMIT (PENDING.md): 300 genuinely new appends that evict every old entry are rejected (indistinguishable from replacing the log): a conservative false fail."""
     if o == n:
         return True
     if not counted_ok:
         return False
     strip = lambda e: {k: v for k, v in e.items() if k not in ("n", "last")}
-    return strip(o) == strip(n) and (n.get("n") or 1) >= (o.get("n") or 1) and "last" in n and n["last"] >= o["t"]
+    return strip(o) == strip(n) and (n.get("n") or 1) >= (o.get("n") or 1) and "last" in n and n["last"] >= (o.get("last") or o["t"])     # C1: `last` may only move forward from its own previous value
 
 def log_kept(before, after, cap=LOG_CAP):
     """Every old entry survives in order and unchanged (full entries, so a same-timestamp edit is caught), except:

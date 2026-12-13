@@ -38,25 +38,28 @@ with app(motion={"rate": 50}, gps=GPS, permissions=PERM) as page:
     f0 = page.evaluate("Date.now()")
     page.evaluate("(() => { const e = Date.now() + 12000; while (Date.now() < e); })()")
     f1 = page.evaluate("Date.now()"); page.wait_for_timeout(9000)
-    rows = page.evaluate(ROWS); hist = page.evaluate("JSON.parse(JSON.stringify(readHist))"); fixes = page.evaluate("fixHist.map(f => ({t: f.t, lat: f.lat}))")
+    rows = page.evaluate(ROWS); hist = page.evaluate("JSON.parse(JSON.stringify(readHist))"); fixes = page.evaluate("fixHist.map(f => ({t: f.t, lat: +f.lat.toFixed(6), lon: +f.lon.toFixed(6)}))")
     inside = [r for r in rows if f0 + 3000 <= r["t"] <= f1 - 3000]
     check(len(inside) == 0, f"{len(inside)} rows inside the stalled interval (none expected: the seconds are not invented)")
-    bad = []
+    bad, checked = [], 0
     for r in rows:
         end = r["t"] + 1000
         for k, col in (("speed", "speed"), ("rpm", "rpm")):
             if r.get(col) is None: continue
-            ok = any(t <= end and end - t < 5000 and abs(v - r[col]) < 0.6 for t, v in hist.get(k, []))
-            if not ok and r["t"] >= end - 25000: bad.append((r["t"], col))
-        if r.get("lat") is not None and not any(f["t"] <= end and end - f["t"] < 15000 for f in fixes): bad.append((r["t"], "gps"))
-    check(not bad, f"every speed / rpm / position in a row was received by the end of that second (violations: {bad[:3]})")
+            checked += 1
+            src = [(t, v) for t, v in hist.get(k, []) if t < end]                      # received strictly before the end of the second
+            if not src or end - src[-1][0] >= 5000 or abs(src[-1][1] - r[col]) >= 0.6: bad.append((r["t"], col))   # the row must hold the NEWEST such reading, within the 5 s window
+        if r.get("lat") is not None:
+            checked += 1; src = [f for f in fixes if f["t"] < end]
+            if not src or end - src[-1]["t"] >= 15000 or (src[-1]["lat"], src[-1]["lon"]) != (r["lat"], r["lon"]): bad.append((r["t"], "gps"))   # and the EXPORTED coordinate is that fix's, not just some fix
+    check(checked >= 20 and not bad, f"every speed / rpm / position in a row equals the newest reading received before the end of that second ({checked} values compared, violations: {bad[:3]})")
     check(len({r["t"] for r in rows}) == len(rows), "no second written twice")
     check(not page.errors, "F1 freeze: no JS errors")
 
 # ---------- F1: derived regen flag has an age ----------
 with app() as page:
-    r = page.evaluate("""() => { const S = 1700000000, end = (S + 1) * 1000; readHist.regen = [[end - 2000, 1]]; const fresh = readAt('regen', S, FRESH_MS); readHist.regen = [[end - 9000, 1]]; return [fresh, readAt('regen', S, FRESH_MS)]; }""")
-    check(r == [1, None], f"regen counts only while recent {r}")
+    r = page.evaluate("""() => { const S = 1700000000, end = (S + 1) * 1000; readHist.regenLearn = [[end - 2000, 1]]; const fresh = regenAt(S); readHist.regenLearn = [[end - 9000, 1]]; const old = regenAt(S); delete readHist.regenLearn; readHist.regenCar = [[end - 20000, 1]]; const car = regenAt(S); readHist.regenCar = [[end - 31000, 1]]; return [fresh, old, car, regenAt(S)]; }""")
+    check(r == [1, None, 1, None], f"regen: a learned flag counts for 5 s, the car's 8B status for 30 s from its own reading {r}")
 
 # ---------- F2: banner counts only real motion samples ----------
 with app(motion={"rate": 50}, gps=GPS, permissions=PERM) as page:
@@ -108,8 +111,8 @@ with app() as page:
       const cached = await RoadStore.transaction('profiles', 'readonly', s => RoadStore.request(s('profiles').get(meta.id)));
       const again = await RoadStore.profile(meta, (i, rs, all) => RoadModel.profile(i, rs, all));
       return {model: RoadModel.PROFILE_MODEL, freshSegs: fresh.segments.length, seeded: cached.model + '/' + cached.segments.length, again: again.model, againSegs: again.segments.length, paths: again.paths.flat().length}; }""")
-    check(r["model"] == 2 and r["freshSegs"] == 0 and r["seeded"] == "1/26", f"setup: all-gap recording has no sections; a model-1 profile with 26 sections is seeded {r}")
-    check(r["again"] == 2 and r["againSegs"] == 0, f"the cached model-1 profile is recomputed: model {r['again']}, {r['againSegs']} sections")
+    check(r["model"] == 3 and r["freshSegs"] == 0 and r["seeded"] == "1/26", f"setup: all-gap recording has no sections; a model-1 profile with 26 sections is seeded {r}")
+    check(r["again"] == 3 and r["againSegs"] == 0, f"the cached model-1 profile is recomputed: model {r['again']}, {r['againSegs']} sections")
     check(r["paths"] > 0, "the recomputed profile still has the route outline from the gap rows")
     check(not page.errors, "F4: no JS errors" + ("" if not page.errors else ": " + "; ".join(page.errors)))
 print("ALL OK")
