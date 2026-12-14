@@ -49,12 +49,16 @@ const RoadModel = (() => {
   // Fix-up 2 (P1): the outline is downsampled (every 4th point), but the FIRST and the LAST valid GPS fix of every path are always kept, so the endpoints that private-place detection reads
   // (the first point of the first path and the last point of the last path) are the true first and last fixes, never a nearby downsampled point.
   const FINE_ACC_M = 35;      // the recorder's own 'fine' limit (index.html onFix)
+  // fix-up 4 (G-B, unknown accuracy): a fix with NO accuracy counts as coarse when the recording has any known-fine fix (a CSV import or a gap can leave outer fixes blank). A recording with no accuracy
+  // data at all (legacy) keeps the old behaviour: every fix counts.
+  const known=r=>Number.isFinite(r.acc);
   function pathsOf(all) {
     const data=all.filter(r=>Number.isFinite(r.t)).sort((a,b)=>a.t-b.t), paths=[]; let path=null, last=null, pending=null;
+    const anyFine=data.some(r=>gps(r) && known(r) && r.acc<=FINE_ACC_M);
     const close=()=>{ if(path && pending) path.push(pending); pending=null; };
     for(let i=0;i<data.length;i++) {
       const r=data[i];
-      if(gps(r) && r.acc>FINE_ACC_M) continue;      // G-B: a coarse fix (acc above 35 m) is neither an outline point nor an endpoint (it does not break the path either)
+      if(gps(r) && (known(r) ? r.acc>FINE_ACC_M : anyFine)) continue;      // G-B: a coarse fix (acc above 35 m, or unknown accuracy in a recording that has fine fixes) is neither an outline point nor an endpoint (it does not break the path either)
       if(!gps(r)) {close(); last=path=null; continue;}
       const breaks=!last || r.t-last.t>6000 || r.t<=last.t || Math.abs(r.lon-last.lon)>1;
       if(breaks){close(); path=[]; paths.push(path);}
@@ -64,7 +68,7 @@ const RoadModel = (() => {
     close();
     return paths;
   }
-  const PROFILE_MODEL = 4;      // F4: bump when profile() output changes (3: outlines keep the true last fix of every path; 4: coarse fixes (acc > 35 m) are not outline points or endpoints); road/storage.js recomputes any cached profile with another model
+  const PROFILE_MODEL = 5;      // F4: bump when profile() output changes (3: outlines keep the true last fix of every path; 4: coarse fixes (acc > 35 m) are not outline points or endpoints; 5: so are unknown-accuracy fixes in a recording that has known-fine fixes); road/storage.js recomputes any cached profile with another model
   function profile(id, rows, all) {
     const data=rows.slice().filter(r=>Number.isFinite(r.t)).sort((a,b)=>a.t-b.t);
     const idle=data.filter(r=>r.speed!=null && r.speed<2 && r.n>=12 && Number.isFinite(r.vRms) && r.vRms>=0 && !r.touched).map(r=>r.vRms);

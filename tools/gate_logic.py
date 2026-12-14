@@ -21,6 +21,13 @@ def sbom_date_status(generated, commit_date):
         return "FAIL"
     return "PASS" if generated >= commit_date else "FAIL"
 
+def cache_name_status(new_name, production_name):
+    """fix-up 4 (G-D): the new build's service-worker cache must have a name that differs from the one production (origin/main) serves from, otherwise an update that fails would be judged against the very cache that
+    is serving the old page. Missing/unreadable names are FAIL (production unknown is INCOMPLETE, decided by the caller)."""
+    pat = re.compile(r"kodiaq-obd-v\d+")
+    if not isinstance(new_name, str) or not pat.fullmatch(new_name) or not isinstance(production_name, str) or not pat.fullmatch(production_name): return "FAIL"
+    return "PASS" if new_name != production_name else "FAIL"
+
 def exit_code(results):
     """results: (status, name, detail). Any FAIL = 1 (failures win over incomplete results), else any INCOMPLETE = 2, else 0."""
     st = [r[0] for r in results]

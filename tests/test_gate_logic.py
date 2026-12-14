@@ -56,6 +56,9 @@ check("child_env(os.environ" in src, "F2: release_gate.py builds EVERY child env
 # F5: an impossible calendar date is not a date
 check(g.sbom_date_status("2026-12-32", "2026-12-13") == "FAIL" and g.sbom_date_status("2026-02-30", "2026-02-01") == "FAIL" and g.sbom_date_status("2026-12-13", "2026-13-01") == "FAIL", "F5: SBOM date 2026-12-32 / 2026-02-30 (or an impossible commit date) fails")
 check(g.sbom_date_status("2026-12-13", "2026-12-13") == "PASS" and g.sbom_date_status("2028-02-29", "2026-12-13") == "PASS" and g.sbom_date_status("2026-12-12", "2026-12-13") == "FAIL", "F5 control: a real date on or after the commit date passes, earlier fails")
+# fix-up 4 (G-D): the cache NAME must differ from production's
+check(g.cache_name_status("kodiaq-obd-v41", "kodiaq-obd-v40") == "PASS" and g.cache_name_status("kodiaq-obd-v40", "kodiaq-obd-v40") == "FAIL" and g.cache_name_status("kodiaq-obd-v41", "bogus") == "FAIL" and g.cache_name_status(None, "kodiaq-obd-v40") == "FAIL", "fix-up 4: the gate fails when the cache name equals production's (or either is unreadable)")
+check("cache_name_status" in src and "git show origin/main:sw.js" in src, "fix-up 4: release_gate.py compares the cache name with origin/main's sw.js")
 # F4: the whole file works with only Playwright's bundled Node (no `node` on PATH)
 if not os.environ.get("GATE_LOGIC_NESTED"):
     r = subprocess.run([sys.executable, str(pathlib.Path(__file__).resolve())], capture_output=True, text=True, cwd=ROOT, env={**os.environ, "PATH": "/usr/bin:/bin", "GATE_LOGIC_NESTED": "1"})

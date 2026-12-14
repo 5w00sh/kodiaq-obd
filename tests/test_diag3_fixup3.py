@@ -118,7 +118,7 @@ with app(motion={"rate": 50}, gps=GPS, permissions=PERM) as page:
 
 # G-E: hiding the page writes the rows already completed; the trip stays open
 with app(motion={"rate": 50}, gps=GPS, permissions=PERM) as page:
-    start(page); wait(page, "RR.rowsThisTrip >= 5")
+    start(page); wait(page, "RR.rowsThisTrip >= 9")        # fix-up 4: only rows already past the 2 s touch window are written on hide, so wait for more rows
     stored = lambda: page.evaluate("RR.trips().then(t => t.reduce((a, x) => a + (x.n || 0), 0))")
     n0 = stored()
     page.evaluate("window.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange'))"); page.wait_for_timeout(1500)

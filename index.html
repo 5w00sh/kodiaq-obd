@@ -1544,6 +1544,7 @@ async function readDpf(){
 }
 function dpfUpdate(dtH){
   const v = latest.speed||0, rpm = latest.rpm||0, lph = curLph==null ? null : curLph*cal, warm = (latest.coolant||0) >= 75;
+  if (dpf.at8B) noteRead('regenCar', dpf.flag8B === true ? 1 : 0, dpf.at8B);          // fix-up 4: a withdrawal (or any newer 8B reply) is recorded BEFORE the rpm guard, so it also counts at 0 rpm
   if (rpm < 300){ return; }
   // learn your normal warm idle (only when nothing says regen)
   const idleNow = v < 2 && warm && lph!=null;
@@ -1567,7 +1568,6 @@ function dpfUpdate(dtH){
   if (!dpf.active && was){ logRegen(true); }
   // diag.3 fix-up 2 (T3): the flag written into a road row is stamped with the time of the UNDERLYING reading. The car's 8B status (read about every 8th pass) counts for 30 s from when it was read,
   // however late it is evaluated; a flag learned from idle behaviour counts for 5 s from the evaluation. regenAt() combines the two.
-  if (dpf.at8B) noteRead('regenCar', dpf.flag8B === true ? 1 : 0, dpf.at8B);          // fix-up 3: a NEWER 8B reply that withdraws support (flag8B null) is a reading too (0), so it supersedes the earlier affirmative
   noteRead('regenLearn', dpf.active && dpf.src === 'learned' ? 1 : 0);
 }
 function logRegen(completed){
@@ -2701,11 +2701,12 @@ const RR = (function(){
     if (n){ o.warn = 'Storage cap reached: the '+n+' oldest road-data trip'+(n>1?'s were':' was')+' moved to the journey archive (kept, not deleted).'; try{ setStatusHint('Road data: oldest trip archived (storage cap)'); }catch{} }
   }
   let writer = Promise.resolve();                                                     // serialised: overlapping flushes could write the same chunk index twice
-  function flush(force){
+  function flush(force, before){          // before (seconds): write only rows older than that (fix-up 4: rows still inside a possible 2 s touch window stay in memory)
     const c = cur;
     if (!c) return writer;
     const write = async () => {
-      const size = Math.max(0, c.chunk.length - (force ? 0 : 3));
+      let size = Math.max(0, c.chunk.length - (force ? 0 : 3));
+      if (before != null) { let k = 0; while (k < size && c.chunk[k].t / 1000 < before) k++; size = k; }
       if (!size) return;
       await open();
       const rows = c.chunk.slice(0, size), n = c.n + size;
@@ -2721,7 +2722,7 @@ const RR = (function(){
     return writer;
   }
   // fix-up 3 (G-E): when the page is hidden or going away, write the rows already completed (the trip stays open; nothing else changes). Android may kill a hidden tab, and rows are otherwise written only every 33 s.
-  const saveNow = () => { if (cur && cur.chunk.length) flush(true).catch(() => {}); };
+  const saveNow = () => { if (cur && cur.chunk.length) flush(true, secNow() - 2).catch(() => {}); };          // fix-up 4: only seconds already past the 2 s touch window, so a tap after resuming can still flag the newest rows
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); }); window.addEventListener('pagehide', saveNow);
   const recording = () => o.on && running && !demo && tripOpen;
   function second(){
@@ -2840,7 +2841,13 @@ const RR = (function(){
   // ---- export (CSV + JSON). Contains GPS locations: always confirmed first. ----
   const csvOf = list => [['trip', ...ROW_COLS].join(',')].concat(list.flatMap(t => t.rows.map(r => [t.id, ...ROW_COLS.map(c => csvCellSafe(r[c]))].join(',')))).join('\n') + '\n';
   async function exportTrips(ids, label){
-    try{ await RoadDashboard.refreshZones(); }catch(e){ log('Private places: could not refresh before export ('+e.message+'); using the saved ones'); }          // fix-up 3: zones from the current profile model, even on the first export after an upgrade
+    // fix-up 4 (fail closed): the private places are recomputed from the current profile model before anything leaves the device (fix-up 3). If that cannot be done, NOTHING is exported: no file, no
+    // 'protected' wording. (A deliberate full copy is Roads > More > Save full backup. With 'Hide private places' switched off the user has already chosen; nothing is claimed then.)
+    o.exportErr = '';
+    if (RoadPrivacy.info().enabled){
+      try{ if (typeof RoadDashboard === 'undefined') throw new Error('Roads is not loaded'); await RoadDashboard.refreshZones(); }
+      catch(e){ log('Private places: could not be checked before export (' + e.message + '); export refused'); o.exportErr = 'Export not made: your private places could not be checked, so nothing was exported. Try again, or use Roads > More > Save full backup for a complete copy.'; try{ setStatusHint('Export not made: private places could not be checked'); }catch{} view(); return false; }
+    }
     const zones = RoadPrivacy.zones();
     if (!confirm('This export contains your GPS locations (where you drove, and when).' + (zones.length ? '\n\nPlaces you start or end at often (' + zones.length + ') are left out automatically. For a complete copy use Roads > More > Save full backup.' : '') + ' Only share it with people you trust.\n\nContinue?')) return false;
     const all = await trips(), pick = all.filter(t => !ids || ids.includes(t.id)), data = [];
@@ -2862,7 +2869,7 @@ const RR = (function(){
       else if (o.perm !== 'ok' || (!tripOpen && !o.sensorSeen && Date.now() - o.startedAt > 5000)) st = 'Road mapping: waiting for motion permission (the setting stays on; retrying, or tap Connect / the button again).';
       else st = tripOpen ? 'Recording: ' + o.rowsThisTrip + ' rows this trip.' + (o.gapRows ? ' ' + o.gapRows + ' without motion data.' : '') : 'On: waiting for the engine to start a trip.';
     let list = [], noise = [], tot = 0; if (o.on || store.get('roadHas', false)){ try{ list = await trips(); noise = await noises(); tot = await totalBytes(); }catch{} }   // never create the database while the feature has not been used
-    info.innerHTML = '<div>' + st + '</div><div>Stored: ' + list.length + ' trip' + (list.length === 1 ? '' : 's') + ', ' + (tot / 1e6).toFixed(2) + ' MB of ' + Math.round(o.CAP / 1e6) + ' MB · mount-noise samples: ' + noise.length + '</div>' + (o.warn ? '<div style="color:var(--warn)">⚠ ' + o.warn + '</div>' : '');
+    info.innerHTML = '<div>' + st + '</div><div>Stored: ' + list.length + ' trip' + (list.length === 1 ? '' : 's') + ', ' + (tot / 1e6).toFixed(2) + ' MB of ' + Math.round(o.CAP / 1e6) + ' MB · mount-noise samples: ' + noise.length + '</div>' + (o.warn ? '<div style="color:var(--warn)">⚠ ' + o.warn + '</div>' : '') + (o.exportErr ? '<div style="color:var(--warn)">⚠ ' + o.exportErr + '</div>' : '');
     $('btnRoadAll').disabled = !list.length; $('btnRoadDel').disabled = !list.length && !noise.length;
     $('roadTrips').innerHTML = list.slice(-8).reverse().map(t => { const d = new Date(t.start); return '<div class="rtrip" data-id="'+t.id+'">' + d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}) + ' ' + d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) + ' · ' + Math.round((t.end - t.start) / 60000) + ' min · ' + t.n + ' rows <button class="rmap" data-id="'+t.id+'">View on map</button> <button class="rexp" data-id="'+t.id+'">Export</button> <button class="rdel" data-id="'+t.id+'">Delete</button></div>'; }).join('');
   }

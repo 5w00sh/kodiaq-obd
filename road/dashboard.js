@@ -138,15 +138,18 @@ const RoadDashboard=(()=>{
   }
   // diag.3 fix-up 3 (P1 on upgrade): the private places must come from the CURRENT profile model before anything leaves the device. Export calls this first, so the first export after an
   // upgrade never uses places derived from an older model's endpoints (Roads need not have been opened).
+  // fix-up 4: the ONE place that turns journeys into private places. Roads (refresh) and export (refreshZones) both call it, so they cannot disagree (the selector itself is order-independent).
+  const applyZones=all=>RoadPrivacy.refreshAuto(endpointsOf(all));
+  // Throws when the places cannot be computed: the export must then be refused (fail closed), never made with stale places.
   async function refreshZones(){
-    const all=await assemble(null,false);if(!all)return RoadPrivacy.zones();
-    return RoadPrivacy.refreshAuto(endpointsOf(all));
+    const all=await assemble(null,false);if(!all)throw Error('journeys could not be read');
+    return applyZones(all);
   }
   async function refresh(){
     const rev=++generation;
     const all=await assemble(rev,true);if(!all)return;
     cachedFilter=null;journeys=all.sort((a,b)=>b.start-a.start);
-    RoadPrivacy.refreshAuto(endpointsOf(journeys));privacyUi();
+    applyZones(journeys);privacyUi();
     const select=el('journey'),old=select.value;
     select.replaceChildren(option('','All journeys'));
     for(const j of journeys)select.add(option(j.id,new Date(j.start).toLocaleString()));

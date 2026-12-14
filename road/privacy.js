@@ -20,13 +20,18 @@ const RoadPrivacy = (() => {
   const DEFAULTS = {cellM: 150, minDays: 3, radiusM: 250, maxZones: 4, mergeM: 300};
   const metres = (a, b) => Math.hypot((a.lat - b.lat) * 111320, (a.lon - b.lon) * 111320 * Math.cos((a.lat + b.lat) / 2 * RAD));
   // endpoints: [{lat, lon, day}] = the first and last GPS fix of each journey. A place that many journeys start or end at, on at least minDays different days, is private.
+  // fix-up 4: ONE deterministic selector for Roads and for export. The result does not depend on the order the endpoints arrive in (the endpoints are put in a canonical order first), and ties at
+  // the maxZones cap are broken the same way everywhere: more days, then the most recent day, then more endpoints, then position.
   function suggest(endpoints, opts = {}) {
     const o = {...DEFAULTS, ...opts}, pts = endpoints.filter(e => Number.isFinite(e.lat) && Number.isFinite(e.lon)); if (!pts.length) return [];
+    const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0, day = e => String(e.day == null ? '' : e.day);
+    pts.sort((a, b) => cmp(day(a), day(b)) || cmp(a.lat, b.lat) || cmp(a.lon, b.lon));
     const cell = o.cellM / 111320, key = e => Math.floor(e.lat / cell) + ',' + Math.floor(e.lon / (cell / Math.cos(e.lat * RAD))), cells = new Map();
     for (const e of pts) { const k = key(e); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(e); }
     const groups = [...cells.values()].map(es => ({es, lat: es.reduce((a, e) => a + e.lat, 0) / es.length, lon: es.reduce((a, e) => a + e.lon, 0) / es.length}));
-    const merged = []; for (const g of groups.sort((a, b) => b.es.length - a.es.length)) { const m = merged.find(x => metres(x, g) <= o.mergeM); if (m) { m.es.push(...g.es); m.lat = m.es.reduce((a, e) => a + e.lat, 0) / m.es.length; m.lon = m.es.reduce((a, e) => a + e.lon, 0) / m.es.length; } else merged.push({es: [...g.es], lat: g.lat, lon: g.lon}); }
-    return merged.map(g => ({g, days: new Set(g.es.map(e => e.day)).size})).filter(x => x.days >= o.minDays).sort((a, b) => b.days - a.days).slice(0, o.maxZones)
+    const merged = []; for (const g of groups.sort((a, b) => b.es.length - a.es.length || cmp(a.lat, b.lat) || cmp(a.lon, b.lon))) { const m = merged.find(x => metres(x, g) <= o.mergeM); if (m) { m.es.push(...g.es); m.lat = m.es.reduce((a, e) => a + e.lat, 0) / m.es.length; m.lon = m.es.reduce((a, e) => a + e.lon, 0) / m.es.length; } else merged.push({es: [...g.es], lat: g.lat, lon: g.lon}); }
+    return merged.map(g => ({g, days: new Set(g.es.map(day)).size, latest: g.es.map(day).reduce((a, b) => b > a ? b : a, '')})).filter(x => x.days >= o.minDays)
+      .sort((a, b) => b.days - a.days || cmp(b.latest, a.latest) || b.g.es.length - a.g.es.length || cmp(a.g.lat, b.g.lat) || cmp(a.g.lon, b.g.lon)).slice(0, o.maxZones)
       .map((x, i) => ({id: 'auto:' + x.g.lat.toFixed(3) + ',' + x.g.lon.toFixed(3), lat: +x.g.lat.toFixed(5), lon: +x.g.lon.toFixed(5), radius: o.radiusM, days: x.days, auto: true}));
   }
   const inside = (z, p) => metres(z, p) <= z.radius + (Number.isFinite(p.acc) ? Math.min(p.acc, 50) : 0);

@@ -13,7 +13,7 @@ import argparse, datetime, hashlib, json, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
-from gate_logic import status_for_rc, sbom_date_status, exit_code, child_env
+from gate_logic import status_for_rc, sbom_date_status, exit_code, child_env, cache_name_status
 results = []                                   # (status, name, detail)  status: PASS FAIL INCOMPLETE
 def rec(status, name, detail=""): results.append((status, name, detail)); print(f"{status:10} {name}" + (f"  [{detail}]" if detail else ""))
 def sh(cmd, env=None, check=False):
@@ -48,6 +48,8 @@ old_cache = int(re.search(r"const C = 'kodiaq-obd-v(\d+)'", old_sw).group(1)) if
 rc, old_html = sh(f"git show {a.base}:index.html") if base_ok else (1, "")
 old_ver = (re.search(r"const APP_VERSION = '([^']+)'", old_html) or [None, None])[1] if rc == 0 else None
 rec("PASS" if old_cache is not None and cache > old_cache else "FAIL", "service-worker cache name is higher than the deployed one", f"v{old_cache} -> v{cache}")
+rc, prod_sw = sh("git show origin/main:sw.js"); pm = re.search(r"const C = '(kodiaq-obd-v\d+)'", prod_sw) if rc == 0 else None      # production = origin/main, whatever --base says
+rec(cache_name_status(f"kodiaq-obd-v{cache}", pm.group(1)) if pm else "INCOMPLETE", "service-worker cache NAME differs from production's (origin/main): a failed update can never touch the cache serving the live page", f"production {pm.group(1) if pm else 'unknown'} -> kodiaq-obd-v{cache}")
 rec("PASS" if old_ver and ver != old_ver else "FAIL", "APP_VERSION differs from the deployed version", f"{old_ver} -> {ver}")
 files = re.findall(r"'\./([^']*)'", re.search(r"const FILES = \[(.*?)\];", sw, re.S).group(1))
 missing = [f for f in files if f and not os.path.exists(os.path.join(ROOT, f))]
