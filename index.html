@@ -521,7 +521,7 @@ const KobdSim = SIM ? (function(){
   /* simulation banner: its own strip under the header; the tab area shrinks by --simh */
   #simBar{display:none;position:absolute;left:0;right:0;top:calc(var(--hdr) + env(safe-area-inset-top));height:var(--simh,0px);z-index:5;background:var(--warn);color:var(--onacc);font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;line-height:20px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
   body.sim{--simh:20px} body.sim #simBar{display:block}
-  #motionBar{display:none;position:absolute;left:0;right:0;top:0;height:calc(var(--hdr) + env(safe-area-inset-top));padding:env(safe-area-inset-top) 8px 0;box-sizing:border-box;z-index:20;background:var(--warn);color:var(--onacc);font-size:15px;font-weight:700;align-items:center;justify-content:center;text-align:center}
+  #motionBar{pointer-events:none;display:none;position:absolute;left:0;right:0;top:0;height:calc(var(--hdr) + env(safe-area-inset-top));padding:env(safe-area-inset-top) 8px 0;box-sizing:border-box;z-index:20;background:var(--warn);color:var(--onacc);font-size:15px;font-weight:700;align-items:center;justify-content:center;text-align:center}
   #motionBar.show{display:flex}
   body.sim main{top:calc(var(--hdr) + env(safe-area-inset-top) + var(--simh))}
   body.sim header{border-bottom:2px solid var(--warn)}
@@ -1567,7 +1567,7 @@ function dpfUpdate(dtH){
   if (!dpf.active && was){ logRegen(true); }
   // diag.3 fix-up 2 (T3): the flag written into a road row is stamped with the time of the UNDERLYING reading. The car's 8B status (read about every 8th pass) counts for 30 s from when it was read,
   // however late it is evaluated; a flag learned from idle behaviour counts for 5 s from the evaluation. regenAt() combines the two.
-  if (dpf.flag8B != null && dpf.at8B) noteRead('regenCar', dpf.flag8B === true ? 1 : 0, dpf.at8B);
+  if (dpf.at8B) noteRead('regenCar', dpf.flag8B === true ? 1 : 0, dpf.at8B);          // fix-up 3: a NEWER 8B reply that withdraws support (flag8B null) is a reading too (0), so it supersedes the earlier affirmative
   noteRead('regenLearn', dpf.active && dpf.src === 'learned' ? 1 : 0);
 }
 function logRegen(completed){
@@ -2433,7 +2433,7 @@ function onFix(p){
   const f = {lat:c.latitude, lon:c.longitude, acc:c.accuracy==null ? 999 : c.accuracy, alt:c.altitude, altAcc:c.altitudeAccuracy, spd:c.speed, hdg:c.heading, t:now, v:null};
   G.fixes++; G.lastGood = now; saveLoc(f);
   const fine = f.acc <= 35, prev = G.fine ? G.fix : null;
-  G.fix = f; G.fine = fine; noteFix(f);
+  G.fix = f; G.fine = fine; if (fine) noteFix(f);          // fix-up 3 (G-B): only FINE fixes (acc <= 35 m) reach the recorder's fix history, so a coarse Wi-Fi/cell fix is never written into a road row, a privacy endpoint or an export
   wxMaybe(f);
   if (!fine){ setGpsState('coarse'); updateGpsUi(); return; }                       // Wi-Fi/cell fix: fine for weather + theme, not for speed/hills/limits
   setGpsState('ok');
@@ -2720,6 +2720,9 @@ const RR = (function(){
     writer.catch(() => { o.warn = 'Could not save all road measurements. Check device storage and back up.'; view(); });
     return writer;
   }
+  // fix-up 3 (G-E): when the page is hidden or going away, write the rows already completed (the trip stays open; nothing else changes). Android may kill a hidden tab, and rows are otherwise written only every 33 s.
+  const saveNow = () => { if (cur && cur.chunk.length) flush(true).catch(() => {}); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); }); window.addEventListener('pagehide', saveNow);
   const recording = () => o.on && running && !demo && tripOpen;
   function second(){
     const a = acc; acc = null; if (!a || a.n < 1) return;
@@ -2781,7 +2784,7 @@ const RR = (function(){
   }
   setInterval(beat, 1000);
   // after focus returns, give the events 3 s to resume by themselves (recorded as such) before one re-attach
-  function focusBack(){ setTimeout(() => { if (o.listening && focusState() === 'focused' && Date.now() - (D.last || D.attachAt) > 2500){ dlog('no events 3 s after focus returned: re-attaching the listener'); window.removeEventListener('devicemotion', onMotion); window.addEventListener('devicemotion', onMotion); } }, 3000); }
+  function focusBack(){ setTimeout(() => { if (o.listening && focusState() === 'focused' && Date.now() - (D.lastGood || D.attachAt) > 2500){ dlog('no events 3 s after focus returned: re-attaching the listener'); window.removeEventListener('devicemotion', onMotion); window.addEventListener('devicemotion', onMotion); } }, 3000); }
   function banner(){ const el = document.getElementById('motionBar'); if (el) el.classList.toggle('show', !!(o.on && running && !demo && focusState() !== 'focused' && Date.now() - D.lastGood > 3000)); }   // F2: time since the last NON-NULL sample (null-only events are not motion)
   async function saveNoise(z){
     store.set('roadHas', true); await open(); const bytes = z.data.length * 9, id = Date.now();
@@ -2822,7 +2825,7 @@ const RR = (function(){
     noteFocus(); banner();
     const now = Date.now(); D.rate = D.ev - D.evPrev; D.nrate = D.nul - D.nulPrev; D.evPrev = D.ev; D.nulPrev = D.nul;
     const lv = o.on && running && !demo; if (lv && !D.liveSince){ D.liveSince = D.connectAt || now; D.warnedNoAttach = false; } if (!lv){ D.liveSince = 0; }
-    if (o.listening){ const idle = now - (D.last || D.attachAt);
+    if (o.listening){ const idle = now - (D.lastGood || D.attachAt);          // G-C: null-only events are not events
       if (idle > 5000 && !D.silent){ D.silent = true; D.silentAt = now - idle; dlog('no events for ' + Math.round(idle / 1000) + ' s (' + pageState() + ')'); }
       else if (D.silent && idle < 2000){ D.silent = false; dlog('events resumed after ' + Math.round((now - D.silentAt) / 1000) + ' s (' + pageState() + ')'); } }
     else if (lv && !why() && !D.warnedNoAttach && now - D.liveSince > 10000){ D.warnedNoAttach = true; dlog('NOT attached ' + Math.round((now - D.liveSince) / 1000) + ' s after connecting although Road mapping is on; the main loop last reached sync ' + (D.lastSync ? Math.round((now - D.lastSync) / 1000) + ' s ago' : 'never')); }
@@ -2837,6 +2840,7 @@ const RR = (function(){
   // ---- export (CSV + JSON). Contains GPS locations: always confirmed first. ----
   const csvOf = list => [['trip', ...ROW_COLS].join(',')].concat(list.flatMap(t => t.rows.map(r => [t.id, ...ROW_COLS.map(c => csvCellSafe(r[c]))].join(',')))).join('\n') + '\n';
   async function exportTrips(ids, label){
+    try{ await RoadDashboard.refreshZones(); }catch(e){ log('Private places: could not refresh before export ('+e.message+'); using the saved ones'); }          // fix-up 3: zones from the current profile model, even on the first export after an upgrade
     const zones = RoadPrivacy.zones();
     if (!confirm('This export contains your GPS locations (where you drove, and when).' + (zones.length ? '\n\nPlaces you start or end at often (' + zones.length + ') are left out automatically. For a complete copy use Roads > More > Save full backup.' : '') + ' Only share it with people you trust.\n\nContinue?')) return false;
     const all = await trips(), pick = all.filter(t => !ids || ids.includes(t.id)), data = [];

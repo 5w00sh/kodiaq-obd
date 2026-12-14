@@ -6,7 +6,7 @@ def check(c, m):
     if not c: FAILS.append(m)
 def run(cmd, env=None, cwd=ROOT):
     r = subprocess.run(cmd, capture_output=True, text=True, cwd=cwd, env={**os.environ, **(env or {})}); return r.returncode, r.stdout + r.stderr
-NODE = subprocess.run(["bash", "-c", "command -v node"], capture_output=True, text=True).stdout.strip() or "node"
+NODE = subprocess.run(["bash", "-c", "command -v node"], capture_output=True, text=True).stdout.strip() or subprocess.run([sys.executable, "-c", "import playwright,os;print(os.path.join(os.path.dirname(playwright.__file__),'driver','node'))"], capture_output=True, text=True).stdout.strip()   # same fallback as tests/run.sh
 FIX = ROOT / "tests" / "fixtures" / "v2-sw.js"; REAL_SHA = "426035d0e2645226bb7b1da38f52ef7fc73a3467f33cc8651b65d63e14a83e37"
 
 # ---------- G1: the isolation test identifies the real V2 worker by sha256 against the archived copy ----------
@@ -43,4 +43,21 @@ except ImportError as e:
     check(False, f"G2/G3: tools/gate_logic.py is missing ({e})")
 src = (ROOT / "tools" / "release_gate.py").read_text()
 check("gate_logic" in src and "sbom_date_status" in src and "status_for_rc" in src and "exit_code" in src, "G2/G3: tools/release_gate.py uses gate_logic for the SBOM date, suite exit codes and its own exit code")
+
+# ---------- fix-up 3 (Codex re-review of fe337a9) ----------
+# F2: a stopped-early run can never be a pass: run.sh exits 3 even with the REAL worker, and the gate strips the hook from every child environment
+rc, out = run(["bash", "tests/run.sh"], {"KOBD_STOP_AFTER": "isolation", "KODIAQ_V2_SW": "", "KOBD_OUT": tempfile.mkdtemp()})
+check(rc == 3 and "STOPPED AFTER isolation" in out, f"F2: run.sh stopped early by KOBD_STOP_AFTER exits 3 (INCOMPLETE) even with the real worker (exit {rc})")
+try:
+    check("KOBD_STOP_AFTER" not in g.child_env({"KOBD_STOP_AFTER": "isolation", "PATH": "/bin"}, {"X": "1"}) and g.child_env({"A": "1"}, {"B": "2"}) == {"A": "1", "B": "2"}, "F2: gate child environments never carry KOBD_STOP_AFTER (other variables kept)")
+except AttributeError as e:
+    check(False, f"F2: tools/gate_logic.py has no child_env ({e})")
+check("child_env(os.environ" in src, "F2: release_gate.py builds EVERY child environment through child_env")
+# F5: an impossible calendar date is not a date
+check(g.sbom_date_status("2026-12-32", "2026-12-13") == "FAIL" and g.sbom_date_status("2026-02-30", "2026-02-01") == "FAIL" and g.sbom_date_status("2026-12-13", "2026-13-01") == "FAIL", "F5: SBOM date 2026-12-32 / 2026-02-30 (or an impossible commit date) fails")
+check(g.sbom_date_status("2026-12-13", "2026-12-13") == "PASS" and g.sbom_date_status("2028-02-29", "2026-12-13") == "PASS" and g.sbom_date_status("2026-12-12", "2026-12-13") == "FAIL", "F5 control: a real date on or after the commit date passes, earlier fails")
+# F4: the whole file works with only Playwright's bundled Node (no `node` on PATH)
+if not os.environ.get("GATE_LOGIC_NESTED"):
+    r = subprocess.run([sys.executable, str(pathlib.Path(__file__).resolve())], capture_output=True, text=True, cwd=ROOT, env={**os.environ, "PATH": "/usr/bin:/bin", "GATE_LOGIC_NESTED": "1"})
+    check(r.returncode == 0 and "FileNotFoundError" not in r.stdout + r.stderr and "RESULT ALL OK" in r.stdout, f"F4: test_gate_logic.py passes with PATH=/usr/bin:/bin (only Playwright's bundled Node; exit {r.returncode})")
 print("RESULT", "ALL OK" if not FAILS else f"{len(FAILS)} FAILED"); sys.exit(1 if FAILS else 0)

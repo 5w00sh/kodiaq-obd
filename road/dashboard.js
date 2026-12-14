@@ -109,15 +109,16 @@ const RoadDashboard=(()=>{
     for(const z of i.zones){const row=document.createElement('div');row.className='atlas-actions';row.append(textNode('span',(z.auto?'Private place':'Added place')+' · '+Units.fmt.shortDistance(z.radius)+' radius'));const b=textNode('button','Remove');b.onclick=()=>{RoadPrivacy.remove(z.id);privacyUi();};row.append(b);box.append(row);}
     el('priv-toggle').textContent=i.enabled?'Stop hiding private places':'Hide private places';
   }
-  function endpointsOf(js){const out=[];for(const j of js){const ps=j.paths&&j.paths.filter(p=>p&&p.length);if(!ps||!ps.length)continue;const a=ps[0][0],z=ps[ps.length-1].at(-1),day=dateKey(j.start);if(a)out.push({lat:a[0],lon:a[1],day});if(z)out.push({lat:z[0],lon:z[1],day});}return out;}
+  function endpointsOf(js){const out=[];for(const j of js){const ps=((j.recPaths&&j.recPaths.length?j.recPaths:j.paths)||[]).filter(p=>p&&p.length);   // G-B: the recording's own fine fixes (time-ordered) decide the endpoints; the saved route is only the fallback
+    if(!ps||!ps.length)continue;const a=ps[0][0],z=ps[ps.length-1].at(-1),day=dateKey(j.start);if(a)out.push({lat:a[0],lon:a[1],day});if(z)out.push({lat:z[0],lon:z[1],day});}return out;}
   const eventCache=new Map();
   async function eventsFor(meta){
     const key=[meta.id,meta.revision,meta.n,meta.end].join(':');
     if(!eventCache.has(key))eventCache.set(key,RoadEvents.detect(meta.id,await RoadStore.readRows(meta.id)).events);
     return eventCache.get(key);
   }
-  async function refresh(){
-    const rev=++generation;
+  // Builds the journey list (outlines + recordings + profiles). rev = a generation number to honour (null = never cancelled); withEvents = also detect defect events.
+  async function assemble(rev,withEvents){
     const {recordings,outlines}=await RoadStore.catalogue();
     const names=new Map((await RoadStore.all('segments')).filter(d=>d.name).map(d=>[d.id,d.name]));
     const byDate=new Map([...outlines,...store.get('trips',[])].map(t=>[t.date,t]));
@@ -126,14 +127,24 @@ const RoadDashboard=(()=>{
     const all=[...byDate.values()].map(t=>({id:'trip:'+t.date,start:Date.parse(t.date),end:t.end||Date.parse(t.date)+(t.miles||0)*360000,
       ids:[],dates:[t.date],rr:t.rr,paths:t.route?.length?[t.route.map(p=>p.slice(0,2))]:[],segments:[]}));
     for(const meta of recordings){
-      if(rev!==generation)return;
+      if(rev!=null&&rev!==generation)return null;
       const p=await RoadStore.profile(meta,(id,rows,all)=>job('profile',id,rows,all));
       let j=all.find(x=>x.dates.length && (meta.id===x.rr || meta.start<=x.end+5000 && meta.end>=x.start-5000));
       if(!j){j={id:'road:'+meta.id,start:meta.start,end:meta.end,ids:[],dates:[],paths:[],segments:[]};all.push(j);}
-      j.events=(j.events||[]).concat(await eventsFor(meta));
-      j.ids.push(meta.id);j.paths.push(...p.paths);j.segments.push(...p.segments.map(s=>({...s,name:names.get(s.segmentId)||s.name,sourceId:meta.id})));
+      if(withEvents)j.events=(j.events||[]).concat(await eventsFor(meta));
+      j.ids.push(meta.id);j.paths.push(...p.paths);j.recPaths=(j.recPaths||[]).concat(p.paths);j.segments.push(...p.segments.map(s=>({...s,name:names.get(s.segmentId)||s.name,sourceId:meta.id})));
     }
-    if(rev!==generation)return;
+    return rev!=null&&rev!==generation?null:all;
+  }
+  // diag.3 fix-up 3 (P1 on upgrade): the private places must come from the CURRENT profile model before anything leaves the device. Export calls this first, so the first export after an
+  // upgrade never uses places derived from an older model's endpoints (Roads need not have been opened).
+  async function refreshZones(){
+    const all=await assemble(null,false);if(!all)return RoadPrivacy.zones();
+    return RoadPrivacy.refreshAuto(endpointsOf(all));
+  }
+  async function refresh(){
+    const rev=++generation;
+    const all=await assemble(rev,true);if(!all)return;
     cachedFilter=null;journeys=all.sort((a,b)=>b.start-a.start);
     RoadPrivacy.refreshAuto(endpointsOf(journeys));privacyUi();
     const select=el('journey'),old=select.value;
@@ -393,5 +404,5 @@ const RoadDashboard=(()=>{
       await refresh();
     }catch(e){fail(e);}
   }
-  return {open,get map(){return map;}};
+  return {open,refreshZones,get map(){return map;}};
 })();

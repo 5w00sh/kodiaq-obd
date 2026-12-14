@@ -111,8 +111,8 @@ with app() as page:
       const cached = await RoadStore.transaction('profiles', 'readonly', s => RoadStore.request(s('profiles').get(meta.id)));
       const again = await RoadStore.profile(meta, (i, rs, all) => RoadModel.profile(i, rs, all));
       return {model: RoadModel.PROFILE_MODEL, freshSegs: fresh.segments.length, seeded: cached.model + '/' + cached.segments.length, again: again.model, againSegs: again.segments.length, paths: again.paths.flat().length}; }""")
-    check(r["model"] == 3 and r["freshSegs"] == 0 and r["seeded"] == "1/26", f"setup: all-gap recording has no sections; a model-1 profile with 26 sections is seeded {r}")
-    check(r["again"] == 3 and r["againSegs"] == 0, f"the cached model-1 profile is recomputed: model {r['again']}, {r['againSegs']} sections")
+    check(r["model"] == 4 and r["freshSegs"] == 0 and r["seeded"] == "1/26", f"setup: all-gap recording has no sections; a model-1 profile with 26 sections is seeded {r}")
+    check(r["again"] == 4 and r["againSegs"] == 0, f"the cached model-1 profile is recomputed: model {r['again']}, {r['againSegs']} sections")
     check(r["paths"] > 0, "the recomputed profile still has the route outline from the gap rows")
     check(not page.errors, "F4: no JS errors" + ("" if not page.errors else ": " + "; ".join(page.errors)))
 print("ALL OK")

@@ -15,8 +15,9 @@ NODE="$(command -v node || python3 -c 'import playwright,os;print(os.path.join(o
 python3 test_rehearsal_compare.py
 "$NODE" test_csv.cjs
 suite "$NODE" test_sw_isolation.cjs
-[ "${KOBD_STOP_AFTER:-}" != isolation ] || { echo "STOPPED AFTER isolation (test hook KOBD_STOP_AFTER)"; finish; }
+[ "${KOBD_STOP_AFTER:-}" != isolation ] || { echo "STOPPED AFTER isolation (test hook KOBD_STOP_AFTER)"; INCOMPLETE="$INCOMPLETE (run stopped early by KOBD_STOP_AFTER)"; finish; }
 python3 test_gate_logic.py                  # runs this script again with KOBD_STOP_AFTER=isolation: it must come AFTER the hook above
+"$NODE" test_sw_install.cjs
 "$NODE" test_golden.cjs
 "$NODE" test_fuel_core.cjs
 "$NODE" test_routing.cjs
@@ -51,6 +52,7 @@ python3 test_motion_diag.py
 python3 test_recorder_gaps.py
 python3 test_diag3_fixup.py
 python3 test_diag3_fixup2.py
+python3 test_diag3_fixup3.py
 python3 test_map.py
 python3 test_v617.py
 python3 test_storage.py

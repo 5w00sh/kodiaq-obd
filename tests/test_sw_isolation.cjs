@@ -29,7 +29,7 @@ const LOOKALIKES = ['kodiaq-obd-v2-shell-1', 'kodiaq-obd-v2.0.0', 'kodiaq-obd-vn
 
 async function activate(src, scope, existing) {
   const store = new Set(existing), listeners = {};
-  const sandbox = {URL, Promise, Set, Array, self: null, location: {origin: 'https://example.github.io'},
+  const sandbox = {URL, Promise, Set, Array, Request: class { constructor(u) { this.url = u; } }, self: null, location: {origin: 'https://example.github.io'},
     caches: {keys: async () => [...store], delete: async n => store.delete(n), open: async n => { store.add(n); return {addAll: async () => {}, put: async () => {}, match: async () => undefined, keys: async () => []}; }}};
   sandbox.self = {addEventListener: (t, f) => { listeners[t] = f; }, registration: {scope}, clients: {claim: async () => {}}, skipWaiting() {}};
   vm.runInNewContext(src, sandbox);

@@ -114,6 +114,6 @@ with app() as page:
       await RoadStore.transaction('profiles', 'readwrite', s => { s('profiles').put(old); });
       const again = await RoadStore.profile(meta, calc), last = a => a.paths.at(-1).at(-1);
       return {model: RoadModel.PROFILE_MODEL, again: again.model, oldEnd: last(old)[0], newEnd: last(again)[0]}; }""")
-    check(r["model"] == 3 and r["again"] == 3 and abs(r["newEnd"] - 54.012) < 1e-6 and r["oldEnd"] < 54.012, f"P1 cache: a cached model-2 profile is recomputed and its outline ends on the true last fix {r}")
+    check(r["model"] == 4 and r["again"] == 4 and abs(r["newEnd"] - 54.012) < 1e-6 and r["oldEnd"] < 54.012, f"P1 cache: a cached model-2 profile is recomputed and its outline ends on the true last fix {r}")
     check(not page.errors, "P1 cache: no JS errors")
 print("RESULT", "ALL OK" if not FAILS else f"{len(FAILS)} FAILED"); sys.exit(1 if FAILS else 0)

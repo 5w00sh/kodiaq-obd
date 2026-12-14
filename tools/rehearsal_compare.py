@@ -15,7 +15,7 @@ def _same_or_counted(o, n, counted_ok):
     if not counted_ok:
         return False
     strip = lambda e: {k: v for k, v in e.items() if k not in ("n", "last")}
-    return strip(o) == strip(n) and (n.get("n") or 1) >= (o.get("n") or 1) and "last" in n and n["last"] >= (o.get("last") or o["t"])     # C1: `last` may only move forward from its own previous value
+    return strip(o) == strip(n) and (n.get("n") or 1) > (o.get("n") or 1) and "last" in n and n["last"] >= (o.get("last") or o["t"])     # C1: `last` may only move forward from its own previous value; F6: and only together with a higher count (a repeat always counts up)
 
 def log_kept(before, after, cap=LOG_CAP):
     """Every old entry survives in order and unchanged (full entries, so a same-timestamp edit is caught), except:

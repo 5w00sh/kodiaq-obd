@@ -42,7 +42,7 @@ check(bad(with_log(old[:3] + [d(old[3], x="edited")] + old[4:])) == [LOG_KEY], "
 check(bad(with_log(old[:2] + [d(old[2], n=9, last=old[2]["t"])] + old[3:])) == [], "a repeat count on an entry inside the last-5 window passes (Motion lines)")
 check(bad(with_log(old[:-1] + [d(old[-1], m="rewritten")])) == [LOG_KEY], "rewritten text of the last entry (same time) fails")
 check(bad(with_log(old[:-1] + [d(old[-1], n=3, last="2026-01-01T00:02:00.000Z")])) == [], "a repeat count on the last entry passes")
-check(bad(with_log(old[:-1] + [d(old[-1], n=1, last="2026-01-01T00:02:00.000Z")], )) == [], "a count of 1 with a last time passes")
+check(bad(with_log(old[:-1] + [d(old[-1], n=1, last="2026-01-01T00:02:00.000Z")], )) == [LOG_KEY], "a count of 1 with a last time is rejected (F6: diagLog() always counts a repeat up to 2 or more; was accepted before fix-up 3)")
 far = [line(i) for i in range(20)]
 check(bad({LOG_KEY: log(far[:3] + [d(far[3], n=4, last=far[3]["t"])] + far[4:])}, {LOG_KEY: log(far)}) == [LOG_KEY], "a repeat count on an old entry outside the repeat window fails")
 check(bad({LOG_KEY: log(far[:-1] + [d(far[-1], n=2, last=far[-1]["t"]), line(40)])}, {LOG_KEY: log(far)}) == [], "count on the last entry plus an appended line passes")
@@ -67,4 +67,10 @@ check(bad(with_log([*rep[:-1], d(rep[-1], n=3, last="2026-01-01T00:00:10.000Z")]
 check(bad(with_log([*rep[:-1], d(rep[-1], n=4, last="2026-01-01T00:04:00.000Z")]), with_log(rep)) == [LOG_KEY], "C1: a count increase with an earlier last time fails")
 # ACCEPTED LIMIT (PENDING.md): 300 genuinely new appends that evict every old entry look like a replaced log and are rejected (a conservative false fail)
 check(bad({LOG_KEY: log([line(1000 + i) for i in range(300)])}, at_cap) == [LOG_KEY], "ACCEPTED LIMIT: 300 legitimate new appends that evict all old entries are (conservatively) rejected")
+
+# F6 (fix-up 3): a repeat whose `last` moves FORWARD without the count going up is not a repeat (production diagLog() always increments n)
+rep = {"t": "2026-01-01T00:00:05.000Z", "m": "Page: now hidden", "n": 4, "last": "2026-01-01T00:00:08.000Z"}
+fwd = {**rep, "last": "2026-01-01T00:00:09.000Z"}
+check(bad({LOG_KEY: log([fwd])}, {LOG_KEY: log([rep])}) == [LOG_KEY], "F6: `last` moved forward at an unchanged count is rejected")
+check(bad({LOG_KEY: log([{**rep, "n": 5, "last": "2026-01-01T00:00:09.000Z"}])}, {LOG_KEY: log([rep])}) == [], "F6 control: `last` forward WITH the count up passes")
 print("ALL OK")

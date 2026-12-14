@@ -13,11 +13,11 @@ import argparse, datetime, hashlib, json, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
-from gate_logic import status_for_rc, sbom_date_status, exit_code
+from gate_logic import status_for_rc, sbom_date_status, exit_code, child_env
 results = []                                   # (status, name, detail)  status: PASS FAIL INCOMPLETE
 def rec(status, name, detail=""): results.append((status, name, detail)); print(f"{status:10} {name}" + (f"  [{detail}]" if detail else ""))
 def sh(cmd, env=None, check=False):
-    r = subprocess.run(cmd, shell=True, capture_output=True, text=True, env={**os.environ, **(env or {})}); return r.returncode, (r.stdout + r.stderr)
+    r = subprocess.run(cmd, shell=True, capture_output=True, text=True, env=child_env(os.environ, env)); return r.returncode, (r.stdout + r.stderr)
 def read(p): return open(os.path.join(ROOT, p), encoding="utf-8").read()
 def sha(p): return hashlib.sha256(open(os.path.join(ROOT, p), "rb").read()).hexdigest()
 
