@@ -929,7 +929,10 @@ function noteRoad(n){ n = n || ''; const l = roadHist[roadHist.length - 1]; if (
 function roadAt(sec){ const end = (sec + 1) * 1000; for (let i = roadHist.length - 1; i >= 0; i--) if (roadHist[i][0] < end) return roadHist[i][1]; return ''; }
 // Regen flag in a recorded second (fix-up 2, T3): the car's own 8B status counts for 30 s from the moment THAT status was read (not from the later evaluation); a flag learned from idle behaviour for 5 s.
 const REGEN_CAR_MS = 30000;
-const regenAt = sec => readAt('regenCar', sec, REGEN_CAR_MS) === 1 || readAt('regenLearn', sec, FRESH_MS) === 1 ? 1 : null;
+// diag.4 fix-up 1: WHERE a row's regen flag came from. 'car-8B' = the car's own PID 8B status bit; 'learned' = this app's idle-behaviour heuristic (no 8B reply). Both at once: the car wins.
+// regenAt() is unchanged for everything that already uses it (regen = 1 stays on the row for backward compatibility); regenSrc is written only on rows that carry regen.
+const regenSrcAt = sec => readAt('regenCar', sec, REGEN_CAR_MS) === 1 ? 'car-8B' : readAt('regenLearn', sec, FRESH_MS) === 1 ? 'learned' : null;
+const regenAt = sec => regenSrcAt(sec) ? 1 : null;
 const supported = SIM || 'serial' in navigator;
 if (!supported) $('nosupport').style.display = 'block';
 
@@ -992,11 +995,32 @@ async function readUntilPrompt(timeout=2500){
     buf += dec.decode(r.value);
   }
 }
+// diag.4 fix-up 1: the time of the last real adapter reply (realNow, so the simulator's virtual clock does not matter). Used only as trip-end evidence and to notice a silent adapter.
+// PROVISIONAL threshold: at trip end, an adapter that had been silent for at least OBD_LOST_MS immediately before the end makes the end reason 'obd-lost' (or 'hidden' when the page was hidden).
+// Basis: 4 x the 2.5 s command timeout (readUntilPrompt). It is a labelling threshold only: it never ends, pauses or starts a trip. Revisit with real logs.
+let lastObdReplyAt = 0, OBD_LOST_MS = 10000;                                  // (tests shrink it)
+// Silence intervals inside the open trip: from the last real reply to the next one, once a command has timed out. Recorded on the trip; they change nothing else.
+let tripSilences = [], silenceOpen = null, silenceBanner = false;
+const SILENCE_MAX = 50;
+function noteObdTimeout(){
+  if (!tripOpen || silenceOpen || !lastObdReplyAt) return;
+  silenceOpen = {startMs: Date.now() - (realNow() - lastObdReplyAt)};
+}
+function noteObdReply(){
+  const now = realNow();
+  if (silenceOpen){ closeSilence(); if (silenceBanner){ silenceBanner = false; if (tripOpen && !tripPausedAt) setStatus('Connected · trip running','on'); } }
+  lastObdReplyAt = now;
+}
+function closeSilence(){
+  const s = silenceOpen; silenceOpen = null; if (!s) return;
+  const end = Date.now(); if (tripSilences.length < SILENCE_MAX) tripSilences.push({start:new Date(s.startMs).toISOString(), end:new Date(end).toISOString(), secs:Math.round((end - s.startMs)/100)/10});
+}
 let cmdChain = Promise.resolve();
 function cmd(c, timeout){
   const run = async ()=>{
     await writer.write(enc.encode(c + '\r'));
-    let raw; try{ raw = await readUntilPrompt(timeout); }catch(e){ if (!/port closed/.test(e.message)) diagTrouble(c, e.message); throw e; }
+    let raw; try{ raw = await readUntilPrompt(timeout); }catch(e){ if (!/port closed/.test(e.message)) diagTrouble(c, e.message); if (e.message === 'timeout') noteObdTimeout(); throw e; }
+    noteObdReply();
     { const m = raw.match(TROUBLE) ; if (m && !/^ATZ$/.test(c)) diagTrouble(c, m[0].toUpperCase() === 'SEARCHING' ? 'SEARCHING (protocol search)' : (raw.split(/[\r\n]+/).map(l=>l.trim()).find(l=>TROUBLE.test(l)) || m[0])); }
     return raw.split(/[\r\n]+/).map(l=>l.trim()).filter(l=>l && l!==c && !/^SEARCHING/i.test(l));
   };
@@ -1382,12 +1406,15 @@ function setPrice(){
   const p = parseFloat(prompt('Diesel price in £ per litre (e.g. 1.459):', price));
   if (p > 0.5 && p < 5){ price = p; store.set('price', p); fillInfo(); }
 }
-function saveTrip(){
+function saveTrip(end){
+  end = end || {};
   if (tripKm() < 0.3) return;
-  const h = store.get('trips', []);
+  const key = new Date(trip.t0).toISOString(), h = store.get('trips', []).filter(t => !(t.provisional && t.date === key));      // a provisional record of THIS trip is replaced, never duplicated
   const m = styleMetrics();
   h.push({date:new Date(trip.t0).toISOString(), miles:tripKm()/KM_PER_MILE, litres:trip.L, mpg:mpg(tripKm(),trip.L), km:+tripKm().toFixed(3), lPer100: tripKm() > 0.05 && trip.L > 0 ? +(trip.L/tripKm()*100).toFixed(3) : null, idleL:st.idleL,
-          coldL:st.coldL, feat:tripFeatures(), regenDuring:dpf.active || dpf.tripRegen, stops:tripStops.map(x=>({...x})), rr:RR.curId(), end:tripPausedAt || Date.now(),
+          coldL:st.coldL, feat:tripFeatures(), // regenDuring (UNCHANGED since v6): true if a regen was detected at ANY time in this trip, by either source: dpf.tripRegen is set when a regen starts, dpf.active is true while one is running.
+          // It says nothing about which source or how long. diag.4: regenRowsCar / regenRowsLearned count the stored 1 Hz road rows per source (0 / 0 when road mapping was off).
+          regenDuring:dpf.active || dpf.tripRegen, regenRowsCar:end.regenRowsCar || 0, regenRowsLearned:end.regenRowsLearned || 0, endReason:end.endReason || 'unknown', endEvidence:end.endEvidence || null, obdSilences:end.obdSilences || [], ...(end.provisional ? {provisional:true} : {}), stops:tripStops.map(x=>({...x})), rr:RR.curId(), end:tripPausedAt || Date.now(),
           ...(tg.km >= 0.3 ? {gpsKm:+tg.km.toFixed(2), ascent:Math.round(tg.ascent), descent:Math.round(tg.descent), route:simplifyRoute(tg.route, 15, 150).map(p=>[+p[0].toFixed(5), +p[1].toFixed(5), p[2]==null ? null : Math.round(p[2])]),
             spdErr:tg.spdN >= 10 ? +((tg.spdObd/tg.spdGps - 1)*100).toFixed(1) : null, overPct:tg.limS >= 20 ? +(tg.overS/tg.limS*100).toFixed(0) : null} : {}),
           ...FuelLedger.stampPrice(ledger(), price, Date.now()),          // v6.7.3: the price of the day travels with the journey (never recalculated from today's price)
@@ -1469,7 +1496,7 @@ function renderLearned(){
   const trips = store.get('trips', []);
   $('trips').innerHTML = trips.length ? trips.slice(-6).reverse().map(t=>{
     const d = new Date(t.date);
-    return `<div class="trip" role="button" tabindex="0" data-d="${t.date}"><span>${d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})} ${d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}: ${dNum(tKm(t)).toFixed(1)} ${dLab()} · <b style="color:var(--txt)">${t.mpg?ecoTxt(t.mpg):'–'}</b>${t.score!=null?' · score '+Math.round(t.score)+(t.scoreV===SCORE_V?'':' (earlier method)'):''}${t.stops&&t.stops.length?' · '+t.stops.length+' stop'+(t.stops.length>1?'s':''):''}${t.ascent!=null?' · ↑'+t.ascent+' m':''}</span><b class="chev" aria-hidden="true">›</b></div>`; }).join('') : 'None yet.';
+    return `<div class="trip" role="button" tabindex="0" data-d="${t.date}"><span>${d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})} ${d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}: ${dNum(tKm(t)).toFixed(1)} ${dLab()} · <b style="color:var(--txt)">${t.mpg?ecoTxt(t.mpg):'–'}</b>${t.score!=null?' · score '+Math.round(t.score)+(t.scoreV===SCORE_V?'':' (earlier method)'):''}${t.stops&&t.stops.length?' · '+t.stops.length+' stop'+(t.stops.length>1?'s':''):''}${t.ascent!=null?' · ↑'+t.ascent+' m':''} · <span class="endr">ended: ${String(t.endReason||'unknown').replace(/[^a-z-]/g,'')}</span></span><b class="chev" aria-hidden="true">›</b></div>`; }).join('') : 'None yet.';
   // insights
   const ins = [], real = trips.filter(t=>t.miles >= 1 && t.mpg);
   const totMi = real.reduce((a,t)=>a+t.miles,0);
@@ -1712,7 +1739,9 @@ async function loop(){
       if (demo || tripOpen) record(); tick++;
     }catch(e){
       log('Error: '+e.message); diagLog('Serial', 'loop error: ' + (e && e.name) + ' ' + (e && e.message) + ' (' + pageState() + ')');
-      if (/closed|lost|disconnect/i.test(e.message)){ await stop('Connection lost'); return; }
+      if (/closed|lost|disconnect/i.test(e.message)){ await stop('Connection lost', 'link-closed'); return; }
+      // diag.4 fix-up 1 (amended): silence never ends a trip. The loop retries exactly as before; this line only tells the driver (information, no state change).
+      if (e.message === 'timeout' && tripOpen && !silenceBanner && lastObdReplyAt && realNow() - lastObdReplyAt >= OBD_LOST_MS){ silenceBanner = true; setStatus('Adapter not answering · trip still open','on'); }
       await new Promise(r=>setTimeout(r,500));
     }
   }
@@ -1723,7 +1752,7 @@ async function loop(){
 // =====================================================================
 // HEALTH SCAN + LEARNING MODE
 // =====================================================================
-const APP_VERSION = '6.7.5-diag.3';
+const APP_VERSION = '6.7.5-diag.4';
 // confident decoders for standard mode-01 PIDs (anything else is stored as raw hex)
 const DEC = {
   '04':['Engine load','%',b=>b[0]*100/255], '05':['Coolant','°C',b=>tempC(b[0])], '0B':['Intake manifold pressure','kPa',b=>b[0]],
@@ -1927,15 +1956,60 @@ let TRIP_STOP_MS = 30000, TRIP_MERGE_MS = 10*60*1000;     // engine off > 30 s =
 function newTrip(){
   trip = {km:0, L:0, idleL:0, t0:null, odo0:null}; lastInt = null; newStyle();
   dpf = {active:false, src:null, since:null, km0:null, trigger:dpf.trigger, egt:null, flag8B:null, susp:0, tripRegen:false, logged8B:dpf.logged8B};
-  tripOpen = true; offSince = null; tripPausedAt = null; tripStops = [];
+  tripOpen = true; offSince = null; tripPausedAt = null; tripStops = []; tripSilences = []; silenceOpen = null; silenceBanner = false;
 }
-function endTrip(reason){
+// ---- diag.4 fix-up 1: why a trip ended. This LABELS the end; it never changes WHEN a trip starts or ends (that is exactly as on d616a97).
+// recordTripEnd(cause) is the ONLY function that ends a trip and the ONLY place that decides what the end MEANS: callers say what happened (the cause), never what it implies.
+//   1. the adapter had been silent for >= OBD_LOST_MS right before the end (PROVISIONAL threshold, see above)  -> 'obd-lost', or 'hidden' when the page was hidden at that moment
+//   2. otherwise by cause:  'user-stop' (Stop button) -> 'stop' | 'page-closed' (pagehide) -> 'closed' | 'link-closed' (serial port closed / errored) -> 'obd-lost' ('hidden' when hidden)
+//      'rpm-low-timeout' (rpm stayed <= 300 for the existing merge window while replies kept coming) -> 'rpm-low-timeout': an OBSERVATION of rpm, never an inference about the ignition
+//   anything else -> 'unknown'. Trips saved before this change have no endReason and are shown as 'unknown'.
+function tripEndEvidence(cause){                               // numbers read from the car and the page clock only: no coordinates, no place, no route
+  const num = (v, r) => (typeof v === 'number' && isFinite(v)) ? (r ? Math.round(v) : +v.toFixed(2)) : null;
+  const ev = {lastRpm: num(latest.rpm, true), lastSpeedKmh: num(latest.speed), msSinceLastObdReply: lastObdReplyAt ? Math.max(0, Math.round(realNow() - lastObdReplyAt)) : null,
+          lastVoltage: num(latest.volt), regenAtEnd: !!dpf.active, regenSrcAtEnd: dpf.active ? (dpf.src === 'car' ? 'car-8B' : dpf.src === 'learned' ? 'learned' : null) : null};
+  if (cause === 'rpm-low-timeout') ev.rpmLowWindowS = Math.round(TRIP_MERGE_MS/1000);      // the only fact behind that label: rpm <= 300 for this long
+  return ev;
+}
+function classifyTripEnd(cause, ev){
+  const hidden = document.visibilityState === 'hidden';
+  if (ev.msSinceLastObdReply != null && ev.msSinceLastObdReply >= OBD_LOST_MS) return hidden ? 'hidden' : 'obd-lost';
+  switch (cause){
+    case 'user-stop': return 'stop';
+    case 'page-closed': return 'closed';
+    case 'link-closed': return hidden ? 'hidden' : 'obd-lost';
+    case 'rpm-low-timeout': return 'rpm-low-timeout';
+    default: return 'unknown';
+  }
+}
+function tripEndInfo(cause){                                   // BEFORE anything clears the regen state
+  const ev = tripEndEvidence(cause), list = tripSilences.map(x => ({...x}));
+  if (silenceOpen && list.length < SILENCE_MAX){ const e = Date.now(); list.push({start:new Date(silenceOpen.startMs).toISOString(), end:new Date(e).toISOString(), secs:Math.round((e - silenceOpen.startMs)/100)/10, open:true}); }      // still silent at the end
+  return {endReason: classifyTripEnd(cause, ev), endEvidence: ev, obdSilences: list};
+}
+function recordTripEnd(cause){
   if (!tripOpen) return;
+  const info = tripEndInfo(cause); provisionalKey = null;
   if (dpf.active) logRegen(false);                      // engine stopped mid-regen = interrupted
-  saveTrip(); RR.endTrip(); trainModel(); store.set('idleBase', idleBase);
+  RR.endTrip(info); saveTrip({...info, ...RR.lastEnd}); trainModel(); store.set('idleBase', idleBase);      // RR.endTrip's synchronous part has already closed the last second and counted the regen rows
   tripOpen = false; tripPausedAt = null; dpf.active = false; dpf.tripRegen = false; renderDpf(); renderLearned();
-  log('Trip ended ('+reason+')');
+  log('Trip ended ('+info.endReason+')'); diagLog('Trip', 'ended: ' + info.endReason + ' (cause ' + cause + ', ' + pageState() + '; rpm ' + info.endEvidence.lastRpm + ', last OBD reply ' + (info.endEvidence.msSinceLastObdReply == null ? 'never' : info.endEvidence.msSinceLastObdReply + ' ms ago') + ')');
 }
+// pagehide: the page is being closed OR moved into the back-forward cache, and we cannot tell which. So the end is PROVISIONAL: the trip is saved best-effort with endReason 'closed' (+ provisional:true),
+// but nothing in memory changes: the trip stays open. If the page comes back (pageshow with persisted = true) the provisional record is removed and the SAME trip carries on; no new trip is opened.
+let provisionalKey = null;
+function provisionalTripEnd(){
+  if (!tripOpen || demo) return;
+  const info = tripEndInfo('page-closed'); provisionalKey = new Date(trip.t0).toISOString();
+  RR.provisionalEnd(info); saveTrip({...info, ...RR.lastEnd, provisional:true});
+  diagLog('Trip', 'page hidden for good or cached: trip saved provisionally as ' + info.endReason + ' (it continues if the page comes back)');
+}
+function cancelProvisionalEnd(){
+  if (provisionalKey == null) return; const key = provisionalKey; provisionalKey = null;
+  const h = store.get('trips', []).filter(t => !(t.provisional && t.date === key)); store.set('trips', h); tripsCache = h.slice(-300); RR.cancelProvisionalEnd(); renderLearned();
+  log('Page restored: the trip continues'); diagLog('Trip', 'page restored from the back-forward cache: provisional end cleared, same trip continues');
+}
+window.addEventListener('pageshow', e => { if (e.persisted) cancelProvisionalEnd(); });
 function engineWatch(){
   const on = (latest.rpm||0) > 300, stNow = on ? 'running' : 'off';
   if (stNow !== engState){ const was = engState, rp = latest.rpm;
@@ -1952,7 +2026,7 @@ function engineWatch(){
     if (!tripPausedAt && Date.now() - offSince > TRIP_STOP_MS){
       tripPausedAt = offSince; tripStops.push({t:new Date(offSince).toISOString(), secs:null}); diagLog('Trip', 'engine off > ' + Math.round(TRIP_STOP_MS/1000) + ' s: trip paused'); log('Engine off → stop logged (a restart within '+Math.round(TRIP_MERGE_MS/60000)+' min continues this trip)');
       setStatus('Engine off · trip paused','on'); }
-    if (tripPausedAt && Date.now() - offSince > TRIP_MERGE_MS){ diagLog('Trip', 'engine off > ' + Math.round(TRIP_MERGE_MS/60000) + ' min: trip saved'); endTrip('engine off '+Math.round(TRIP_MERGE_MS/60000)+' min'); setStatus('Engine off · trip saved','on'); }
+    if (tripPausedAt && Date.now() - offSince > TRIP_MERGE_MS){ diagLog('Trip', 'engine off > ' + Math.round(TRIP_MERGE_MS/60000) + ' min: trip saved'); recordTripEnd('rpm-low-timeout'); setStatus('Engine off · trip saved','on'); }
   }
 }
 
@@ -2107,9 +2181,10 @@ async function connect(){
   }catch(e){ log('Connect failed: '+e.message); diagBusy = false; diagLog('Serial', 'connect failed after ' + ((Date.now() - tTap) / 1000).toFixed(1) + ' s: ' + (e && e.name) + ' ' + (e && e.message) + ' (' + pageState() + ')');
     const asleep = openFailed || atzSilent;           // port would not open / adapter never answered ATZ
     if (asleep) showAsleep(true);
-    await stop(asleep ? 'Adapter asleep' : 'Not connected'); }
+    await stop(asleep ? 'Adapter asleep' : 'Not connected', 'connect-failed'); }
 }
-async function stop(msg){
+async function stop(msg, cause){
+  cause = cause || 'user-stop';
   if (!demo) diagLog('Serial', 'stop: ' + (msg || 'Stopped') + ' (' + pageState() + ')');
   if (!demo && dpf.active && msg==='Stopped' && !confirm('The engine is cleaning its exhaust filter. Stopping this app does not affect that. Stop the app?')) return;
   if (demo && dpf.active) logRegen(false);
@@ -2117,7 +2192,8 @@ async function stop(msg){
   if (demo && _bandsBackup){ bands = _bandsBackup; _bandsBackup = null; }
   if (demo && _regBackup){ regens = _regBackup; store.set('regens', regens); _regBackup = null; }
   if (demo && _ibBackup){ idleBase = _ibBackup; _ibBackup = null; }
-  if (!demo) endTrip('stopped');
+  if (!demo) recordTripEnd(cause);
+  lastObdReplyAt = 0; silenceOpen = null; silenceBanner = false;
   dpf.active = false; dpf.tripRegen = false; renderDpf();
   const wasDemo = demo; running = false; demo = false; pre = null; gpsStop();
   try{ reader?.releaseLock(); }catch{} try{ writer?.releaseLock(); }catch{}
@@ -2169,7 +2245,7 @@ $('btnScan').onclick = ()=>fullScan(false);
 $('btnReport').onclick = shareReport;
 $('btnPrice').onclick = setPrice;
 fuelMigrate(); recalcFuel(); trainModel(); renderLearned(); renderDpf(); renderVsExpected(); renderBattery(); renderScans(); if (scans.length) showScan(scans[scans.length-1]);
-window.addEventListener('pagehide', ()=>{ saveSince(); store.set('bands', bands); });
+window.addEventListener('pagehide', ()=>{ provisionalTripEnd(); saveSince(); store.set('bands', bands); });
 if ('serviceWorker' in navigator && (location.protocol==='https:' || window.__KOBD_SW)){
   // A new service worker waits (sw.js no longer skips waiting by itself): tell the user, and only swap + reload when they tap, so the installed app never sits on an old version unknowingly.
   const toast = $('updToast'); let reloading = false;
@@ -2639,7 +2715,9 @@ const RR = (function(){
   const UNITS = {t: 'ms since 1970 (start of the second)', lat: 'deg', lon: 'deg', acc: 'm (GPS accuracy)', speed: 'km/h (OBD)', rpm: 'rpm', n: 'samples in the second', vRms: 'm/s²', vPp: 'm/s²', jerkMax: 'm/s³',
     rollRms: 'deg/s', pitchRms: 'deg/s', yawRms: 'deg/s', gx: 'm/s²', gy: 'm/s²', gz: 'm/s²', touched: 'boolean: tap/key within ±2 s, or page hidden/blurred/screen off (exclude from roughness + pothole scoring)',
     motion: 'empty, or unavailable: no motion data for this second (n = 0, motion values empty)', reason: 'with motion unavailable: unfocused | hidden | none',
-    lph: 'OPTIONAL L/h RAW OBD fuel rate (not calibrated)', fcal: 'OPTIONAL pump-calibration multiplier applied to lph by analysis', fsrc: 'OPTIONAL source: obd-pid5E | obd-pid9D | estimate', coolant: 'OPTIONAL deg C', alt: 'OPTIONAL m GPS altitude (only when its accuracy <= 20 m)', regen: 'OPTIONAL 1 while a DPF regeneration was detected', roadName: 'OPTIONAL OSM way name (label only)', waveforms: 'OPTIONAL raw device-axis windows around real impulses [epochMs, ax, ay, az] m/s2'};
+    lph: 'OPTIONAL L/h RAW OBD fuel rate (not calibrated)', fcal: 'OPTIONAL pump-calibration multiplier applied to lph by analysis', fsrc: 'OPTIONAL source: obd-pid5E | obd-pid9D | estimate', coolant: 'OPTIONAL deg C', alt: 'OPTIONAL m GPS altitude (only when its accuracy <= 20 m)', regen: 'OPTIONAL 1 while a DPF regeneration was detected', regenSrc: 'OPTIONAL, only with regen=1: car-8B = the car\'s own PID 8B status bit, learned = this app\'s idle-behaviour heuristic', roadName: 'OPTIONAL OSM way name (label only)', waveforms: 'OPTIONAL raw device-axis windows around real impulses [epochMs, ax, ay, az] m/s2'};
+  const TRIP_FIELDS = {endReason: 'OPTIONAL why the trip ended: stop | closed | hidden | obd-lost | rpm-low-timeout | unknown (absent on older trips); closed with provisional=true was saved when the page was hidden for good or cached', endEvidence: 'OPTIONAL numbers at the end: lastRpm, lastSpeedKmh, msSinceLastObdReply, lastVoltage (V), regenAtEnd, regenSrcAtEnd (+ rpmLowWindowS for rpm-low-timeout); no location', obdSilences: 'OPTIONAL intervals in this trip when the adapter stopped answering: start, end (ISO times), secs',
+    regenRowsCar: 'OPTIONAL rows of this trip with regenSrc car-8B', regenRowsLearned: 'OPTIONAL rows of this trip with regenSrc learned'};
   const NOISE_UNITS = {dtMs: 'ms since the previous sample', ax: 'm/s²', ay: 'm/s²', az: 'm/s²', alpha: 'deg/s', beta: 'deg/s', gamma: 'deg/s', rpm: 'rpm', coolant: '°C'};
   const ROW_BYTES = 250;                                        // storage estimate per 1 Hz row
   const o = { CAP: 50e6, noiseMs: 33000, noiseSettle: 3, on: !!store.get('roadMap', false), listening: false, perm: 'ok', warn: '', sensorSeen: false, startedAt: 0, rowsThisTrip: 0, noiseDone: false };
@@ -2707,14 +2785,14 @@ const RR = (function(){
     const write = async () => {
       let size = Math.max(0, c.chunk.length - (force ? 0 : 3));
       if (before != null) { let k = 0; while (k < size && c.chunk[k].t / 1000 < before) k++; size = k; }
-      if (!size) return;
+      if (!size && !((c.extra || c.metaDirty) && c.n)) return;                                           // (diag.4: with the end info set, the record is rewritten even when every row is already stored)
       await open();
       const rows = c.chunk.slice(0, size), n = c.n + size;
       const tx = ST(['trips', 'chunks'], 'readwrite');
-      tx.objectStore('chunks').put({tripId: c.id, i: c.ci, rows});
-      tx.objectStore('trips').put({id: c.id, start: c.start, end: rows.at(-1).t, n, bytes: n * ROW_BYTES, rr: 1});
+      if (size) tx.objectStore('chunks').put({tripId: c.id, i: c.ci, rows});
+      tx.objectStore('trips').put({id: c.id, start: c.start, end: size ? rows.at(-1).t : c.end, n, bytes: n * ROW_BYTES, rr: 1, regenRowsCar: c.rgCar, regenRowsLearned: c.rgLrn, ...(c.extra || {})});
       await done(tx);
-      c.chunk.splice(0, size); c.ci++; c.n = n; c.bytes = n * ROW_BYTES;                 // only after the commit: a failed write keeps the rows in memory
+      c.chunk.splice(0, size); if (size) c.ci++; c.n = n; c.bytes = n * ROW_BYTES; c.metaDirty = false;                 // only after the commit: a failed write keeps the rows in memory
       store.set('roadHas', true); RoadStore.signal(); await evict(); view();
     };
     writer = writer.then(write, write);
@@ -2741,7 +2819,7 @@ const RR = (function(){
     if (fuelMethod && lp != null){ row.lph = +lp.toFixed(3); row.fcal = +cal.toFixed(4); row.fsrc = {rate5E: 'obd-pid5E', rate9D: 'obd-pid9D', mafLambda: 'estimate'}[fuelMethod] || 'estimate'; }
     if (cl != null) row.coolant = cl;
     if (fx && fx.alt != null && fx.altAcc != null && fx.altAcc <= 20) row.alt = Math.round(fx.alt * 10) / 10;           // gradient needs a trustworthy altitude
-    if (regenAt(a.sec) === 1) row.regen = 1;
+    { const rs = regenSrcAt(a.sec); if (rs){ row.regen = 1; row.regenSrc = rs; } }
     // mount-noise sample: 30 s of raw motion at engine idle while stationary (for later calibration)
     const still = (latest.speed || 0) < 2 && (latest.rpm || 0) >= 300 && (latest.rpm || 0) < 1500;
     idleSecs = still ? idleSecs + 1 : 0; if (!still) nz = null;
@@ -2750,8 +2828,8 @@ const RR = (function(){
     addRow(row);
   }
   function addRow(row){
-    if (!cur){ cur = {id: Date.now(), start: row.t, end: row.t, n: 0, bytes: 0, chunk: [], ci: 0}; o.rowsThisTrip = 0; o.gapRows = 0; o.noiseDone = false; }
-    cur.chunk.push(row); cur.end = row.t; o.rowsThisTrip++; lastSec = row.t / 1000; if (row.motion) o.gapRows++;
+    if (!cur){ cur = {id: Date.now(), start: row.t, end: row.t, n: 0, bytes: 0, chunk: [], ci: 0, rgCar: 0, rgLrn: 0, extra: null}; o.rowsThisTrip = 0; o.gapRows = 0; o.noiseDone = false; }
+    cur.chunk.push(row); cur.end = row.t; o.rowsThisTrip++; if (row.regenSrc === 'car-8B') cur.rgCar++; else if (row.regenSrc === 'learned') cur.rgLrn++; lastSec = row.t / 1000; if (row.motion) o.gapRows++;
     if (cur.chunk.length >= 33) flush().catch(()=>{}); else view();
   }
   // ---- diag.3: a row for every recorded second even without motion data, so route and speed survive and the gap is explicit. Nothing is carried over: old GPS / OBD values stay empty. ----
@@ -2769,7 +2847,7 @@ const RR = (function(){
     if (fuelMethod && lp != null){ row.lph = +lp.toFixed(3); row.fcal = +cal.toFixed(4); row.fsrc = {rate5E: 'obd-pid5E', rate9D: 'obd-pid9D', mafLambda: 'estimate'}[fuelMethod] || 'estimate'; }
     if (cl != null) row.coolant = cl;
     if (fx && fx.alt != null && fx.altAcc != null && fx.altAcc <= 20) row.alt = Math.round(fx.alt * 10) / 10;
-    if (regenAt(sec) === 1) row.regen = 1;
+    { const rs = regenSrcAt(sec); if (rs){ row.regen = 1; row.regenSrc = rs; } }
     idleSecs = 0; nz = null;
     addRow(row);
   }
@@ -2837,7 +2915,11 @@ const RR = (function(){
     el.replaceChildren(...txt.split('\n').map(l => { const d = document.createElement('div'); d.textContent = l; return d; }));
   };
   setInterval(diag, 1000);
-  async function endTrip(){ if (!cur) { RoadWaves.reset(); o.noiseDone = false; return; } const c = cur; if (acc) second(); const tail = RoadWaves.take(true); if (tail.length && c.chunk.length){ const row = c.chunk.at(-1); row.waveforms = (row.waveforms || []).concat(tail); } RoadWaves.reset(); acc = null; await flush(true); if (cur === c) cur = null; beatFrom = 0; o.rowsThisTrip = 0; o.noiseDone = false; view(); }
+  // diag.4: endTrip(info) is async, but everything up to its first await (closing the last second, counting the regen rows, setting o.lastEnd) runs synchronously: recordTripEnd() reads o.lastEnd right after the call.
+  // diag.4: a provisional end (pagehide): the record carries the end info but the recording stays open; cancelProvisionalEnd() takes it back off when the page comes back from the back-forward cache.
+  function provisionalEnd(info){ o.lastEnd = null; const c = cur; if (!c) return; c.extra = {...(info || {}), provisional: true, regenRowsCar: c.rgCar, regenRowsLearned: c.rgLrn}; c.metaDirty = true; o.lastEnd = c.extra; flush(true, secNow() - 2).catch(() => {}); }
+  function cancelProvisionalEnd(){ const c = cur; if (!c || !c.extra) return; c.extra = null; c.metaDirty = true; flush(true, secNow() - 2).catch(() => {}); }
+  async function endTrip(info){ o.lastEnd = null; if (!cur) { RoadWaves.reset(); o.noiseDone = false; return; } const c = cur; if (acc) second(); c.extra = {...(info || {}), regenRowsCar: c.rgCar, regenRowsLearned: c.rgLrn}; o.lastEnd = c.extra; const tail = RoadWaves.take(true); if (tail.length && c.chunk.length){ const row = c.chunk.at(-1); row.waveforms = (row.waveforms || []).concat(tail); } RoadWaves.reset(); acc = null; await flush(true); if (cur === c) cur = null; beatFrom = 0; o.rowsThisTrip = 0; o.noiseDone = false; view(); }
   // ---- export (CSV + JSON). Contains GPS locations: always confirmed first. ----
   const csvOf = list => [['trip', ...ROW_COLS].join(',')].concat(list.flatMap(t => t.rows.map(r => [t.id, ...ROW_COLS.map(c => csvCellSafe(r[c]))].join(',')))).join('\n') + '\n';
   async function exportTrips(ids, label){
@@ -2854,7 +2936,7 @@ const RR = (function(){
     for (const t of pick) data.push({...t, rows: RoadPrivacy.scrubRows(await rows(t.id), zones)});          // a copy without the private places; the stored recordings are never changed
     const allN = (await noises()).sort((a, b) => a.id - b.id), ptIds = new Set(pick.map(t => t.id));
     const mn = !ids ? allN : (() => { const l = allN.filter(n => ptIds.has(n.tripId)); return l.length ? l : allN.slice(-1); })();   // per trip: the ones linked to it, else the newest
-    const json = JSON.stringify({app: 'Kodiaq OBD', schema: SCHEMA, version: APP_VERSION, exported: new Date().toISOString(), warning: 'Contains GPS locations', privacy: {privatePlacesLeftOut: zones.length}, cols: ROW_COLS, units: UNITS, mountNoiseUnits: NOISE_UNITS, trips: data, mountNoise: mn});
+    const json = JSON.stringify({app: 'Kodiaq OBD', schema: SCHEMA, version: APP_VERSION, exported: new Date().toISOString(), warning: 'Contains GPS locations', privacy: {privatePlacesLeftOut: zones.length}, cols: ROW_COLS, units: UNITS, mountNoiseUnits: NOISE_UNITS, tripFields: TRIP_FIELDS, trips: data, mountNoise: mn});
     const base = 'kodiaq-road-' + (label || 'all'), files = [[base + '.csv', csvOf(data), 'text/csv'], [base + '.json', json, 'application/json']];
     (window.__exports = window.__exports || []).push(...files.map(f => ({name: f[0], text: f[1]})));
     const fl = files.map(f => new File([f[1]], f[0], {type: f[2]}));
@@ -2873,7 +2955,7 @@ const RR = (function(){
     $('btnRoadAll').disabled = !list.length; $('btnRoadDel').disabled = !list.length && !noise.length;
     $('roadTrips').innerHTML = list.slice(-8).reverse().map(t => { const d = new Date(t.start); return '<div class="rtrip" data-id="'+t.id+'">' + d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}) + ' ' + d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) + ' · ' + Math.round((t.end - t.start) / 60000) + ' min · ' + t.n + ' rows <button class="rmap" data-id="'+t.id+'">View on map</button> <button class="rexp" data-id="'+t.id+'">Export</button> <button class="rdel" data-id="'+t.id+'">Delete</button></div>'; }).join('');
   }
-  const api = Object.assign(o, { diag: D, sync, askPerm, setIntent, SCHEMA, UNITS, endTrip, flush, trips, rows, noises, totalBytes, del, exportTrips, view, csvOf, rowsFor, ROW_COLS, curId: () => cur ? cur.id : null, beat, focusBack, banner,
+  const api = Object.assign(o, { diag: D, sync, askPerm, setIntent, SCHEMA, UNITS, endTrip, provisionalEnd, cancelProvisionalEnd, flush, trips, rows, noises, totalBytes, del, exportTrips, view, csvOf, rowsFor, ROW_COLS, curId: () => cur ? cur.id : null, beat, focusBack, banner,
     clearAll: async () => { await open(); await RoadStore.deleteJourney((await trips()).map(t => t.id), []); const t = ST('noise', 'readwrite'); t.objectStore('noise').clear(); await done(t); o.warn = ''; view(); },
     put: async (id, start, rowsArr) => { store.set('roadHas', true); await open(); const t = ST(['trips', 'chunks'], 'readwrite'); t.objectStore('chunks').put({tripId: id, i: 0, rows: rowsArr}); t.objectStore('trips').put({id, start, end: rowsArr.length ? rowsArr[rowsArr.length-1].t : start, n: rowsArr.length, bytes: rowsArr.length * ROW_BYTES, rr: 1}); await done(t); await evict(); view(); } });
   return api;

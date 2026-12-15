@@ -68,7 +68,7 @@ with app(gps={"permission": "prompt", "promptAnswer": "allow"}, net={"overpass":
     page.click('nav button[data-p="car"]'); page.wait_for_timeout(300)
     check("Weather at trip start: 8 °C, wind 14 mph, rain" in page.inner_text("#gpsInfo"), "weather shown: " + page.inner_text("#gpsInfo").split("\n")[1])
     # --- trip saved with route + features ---
-    page.evaluate("endTrip('test')")
+    page.evaluate("recordTripEnd('test')")
     t = ls(page, "trips")[-1]
     check(3 <= len(t["route"]) <= 150 and abs(t["route"][0][0] - LAT0) < 0.003, f"simplified route stored with the trip ({len(t['route'])} points: start, the bend, the end)")
     check(t["ascent"] >= 9 and t["spdErr"] is not None and t["overPct"] is not None and t["gpsKm"] > 0.3, f"trip has ascent {t['ascent']} m, speedo error {t['spdErr']} %, over {t['overPct']} %")

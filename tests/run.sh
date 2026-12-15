@@ -54,6 +54,8 @@ python3 test_diag3_fixup.py
 python3 test_diag3_fixup2.py
 python3 test_diag3_fixup3.py
 python3 test_diag3_fixup4.py
+python3 test_diag4_fixup1.py
+python3 test_diag4_boundaries.py
 python3 test_map.py
 python3 test_v617.py
 python3 test_storage.py
