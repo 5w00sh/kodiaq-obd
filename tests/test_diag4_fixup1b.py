@@ -1,4 +1,4 @@
-"""v6.7.5-diag.4 fix-up 1b: the Codex review of d6d216d (B1, S1, S2, S3, S5, S6). Test-first. Synthetic only: mock adapter, mock motion, no coordinates."""
+"""v6.7.5-diag.4 fix-up 1b: the Codex review of d6d216d (B1, S1, S2, S3, S5, S6). Fix-up 1c removed the recovery of dead pages (test_diag4_fixup1c.py). Test-first. Synthetic only: mock adapter, mock motion, no coordinates."""
 import json, os, sys
 os.environ.setdefault('KEEP_GOING', '1')
 from common import app, check, FAILS
@@ -41,42 +41,6 @@ with app(motion={"rate": 50}, permissions=PERM) as page:
     stop(page); h = trips(page)
     check(len(h) == 300 and h[:-1] == FULL[1:] and h[-1]["endReason"] == "stop", f"B1: the final Stop adds exactly one journey ({len(h)} entries)")
     no_errors(page, "B1")
-
-# ---------- B1: a page that never comes back is recovered at the next start, from what was really stored ----------
-with app(motion={"rate": 50}, permissions=PERM) as page:
-    start(page, road=True); regen(page); n = page.evaluate("RR.rowsThisTrip"); wait(page, f"RR.rowsThisTrip >= {n + 5}", 40000)
-    page.evaluate("RR.flush(true)"); page.reload(); wait(page, "typeof RR !== 'undefined'"); page.wait_for_timeout(2000)
-    h = trips(page); t = last(page)
-    stored = page.evaluate("RR.trips().then(async l => ({meta: l[0], car: (await RR.rows(l[0].id)).filter(r => r.regenSrc === 'car-8B').length}))")
-    check(len(h) == 1 and t.get("endReason") == "closed", f"B1: not returning -> one journey 'closed' after the next start ({len(h)}, {t.get('endReason')})")
-    check(t.get("regenRowsCar") == stored["car"] and stored["car"] >= 1, f"B1: its regen count is the stored rows ({t.get('regenRowsCar')} vs {stored['car']})")
-    check(stored["meta"].get("endReason") == "closed", "B1: the recording's record says 'closed' too")
-    check(page.evaluate("localStorage.getItem('kobd_tripPending')") is None, "B1: the recovery snapshot is used up")
-
-# ---------- recovery: original times, exactly once, marked 'recovered', never merged with the next trip ----------
-PENDING = "JSON.parse(localStorage.getItem('kobd_tripPending') || 'null')"
-def killed(page):
-    """pagehide, then the page dies: tripOpen is cleared so that the real pagehide of the reload cannot rewrite the snapshot (a killed page sends none)"""
-    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}))"); p = page.evaluate(PENDING)
-    t0 = page.evaluate("new Date(trip.t0).toISOString()"); page.evaluate("tripOpen = false; running = false"); return p, t0
-def reload(page): page.reload(); wait(page, "typeof RR !== 'undefined'"); page.wait_for_timeout(2000)
-with app(motion={"rate": 50}, permissions=PERM) as page:
-    start(page, road=True); page.evaluate("RR.flush(true)"); p, t0 = killed(page)
-    page.wait_for_timeout(8000); t_next = page.evaluate("Date.now()"); reload(page); h = trips(page); t = last(page); ev = t.get("endEvidence") or {}
-    check(t.get("date") == t0 and t.get("end") == p["rec"]["end"] and t.get("end", t_next) <= t_next - 8000, f"R: original start and end kept, not the next start's time ({t.get('date')}, end {t_next - t.get('end', 0)} ms before the next start)")
-    check(len(h) == 1 and t.get("endReason") == "closed" and ev.get("recovered") is True, f"R: one record, 'closed', endEvidence.recovered ({len(h)}, {t.get('endReason')}, {ev.get('recovered')})")
-    meta = page.evaluate("RR.trips().then(l => l[0])")
-    check(meta.get("endEvidence", {}).get("recovered") is True and meta["start"] < t_next - 8000 and meta["end"] < t_next - 8000, "R: the recording keeps its own times and is marked recovered")
-    reload(page); check(trips(page) == h, f"R: another start adds nothing ({len(trips(page))})")
-    start(page, road=True); page.evaluate("RR.flush(true)"); stop(page); h2 = trips(page); recs = page.evaluate("RR.trips().then(l => l.map(m => [m.id, m.endReason]))")
-    check(len(h2) == 2 and h2[0] == h[0] and h2[1]["date"] != t0 and h2[1]["endReason"] == "stop" and h2[1]["km"] < 2 and "recovered" not in h2[1]["endEvidence"], f"R: the new trip is separate; the recovered one is untouched ({len(h2)})")
-    check(h2[1].get("rr") != h2[0].get("rr") and [r[1] for r in sorted(recs)] == ["closed", "stop"], f"R: two separate recordings ({recs})")
-    no_errors(page, "R")
-with app() as page:                                                    # the rows were already summarised: the snapshot must not add or replace anything
-    start(page); p, t0 = killed(page)
-    done = {**p["rec"], "endReason": "stop", "km": 9.9}; del done["provisional"]
-    page.evaluate("d => localStorage.setItem('kobd_trips', JSON.stringify([d]))", done); reload(page)
-    check(trips(page) == [done] and page.evaluate(PENDING) is None, f"R: already summarised -> still exactly one, unchanged ({len(trips(page))}, {last(page).get('endReason')})")
 
 # ---------- S1: restore while a write is still awaiting its commit ----------
 with app(motion={"rate": 50}, permissions=PERM) as page:
