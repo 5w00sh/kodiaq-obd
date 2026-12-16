@@ -45,26 +45,25 @@ with app() as page:                                                    # the lin
 with app() as page:                                                    # same, page visible
     drive(page); page.evaluate(CLOSE_LINK); wait_saved(page); t = last(page)
     check(t is not None and t.get("endReason") == "obd-lost", f"2: the link lost with the page visible -> 'obd-lost' ({t and t.get('endReason')})")
-with app() as page:                                                    # pagehide: saved best-effort as 'closed', but NOTHING in memory ends
-    drive(page); page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: false}))"); t = last(page); RECORDS.append(("closed", t))
-    check(t is not None and t.get("endReason") == "closed" and t.get("provisional") is True, f"2: pagehide -> a provisional record with endReason 'closed' ({t and (t.get('endReason'), t.get('provisional'))})")
+PENDING = "JSON.parse(localStorage.getItem('kobd_tripPending') || 'null')"
+with app() as page:                                                    # pagehide: a recovery snapshot labelled 'closed', kept apart from history; NOTHING in memory ends
+    drive(page); page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: false}))"); p = page.evaluate(PENDING); t = p and p["rec"]; RECORDS.append(("closed", t))
+    check(t is not None and t.get("endReason") == "closed" and t.get("provisional") is True and trips(page) == [], f"2: pagehide -> a recovery snapshot with endReason 'closed', history untouched ({t and (t.get('endReason'), t.get('provisional'))})")
     check(page.evaluate("tripOpen") is True and page.evaluate("running") is True, "2: pagehide ends nothing in memory: the trip is still open and the connection still running")
-with app() as page:                                                    # BACK-FORWARD CACHE: pageshow with persisted=true takes the provisional end back; the SAME trip continues
+with app() as page:                                                    # BACK-FORWARD CACHE: pageshow with persisted=true drops the snapshot; the SAME trip continues
     drive(page); n_new = page.inner_text("#log").count("→ new trip")
-    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}))"); check(len(trips(page)) == 1 and trips(page)[0].get("provisional") is True, "2b: pagehide saved the provisional record")
+    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}))"); check(page.evaluate(PENDING) is not None and trips(page) == [], "2b: pagehide kept a snapshot")
     page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))"); page.wait_for_timeout(300)
-    check(trips(page) == [], f"2b: pageshow(persisted) removed the provisional record ({len(trips(page))} left)")
+    check(page.evaluate(PENDING) is None and trips(page) == [], "2b: pageshow(persisted) dropped the snapshot")
     check(page.evaluate("tripOpen") is True and page.inner_text("#log").count("→ new trip") == n_new, "2b: the same trip continues: still open, no new trip opened")
     page.wait_for_timeout(3000); page.evaluate("trip.km = 1.5"); page.click("#btnStop"); wait(page, "!running"); ts = trips(page)
     check(len(ts) == 1 and ts[0]["endReason"] == "stop" and "provisional" not in ts[0] and ts[0]["km"] >= 1.4, f"2b: one trip in the end, ended by Stop, not provisional ({len(ts)} saved, {ts and ts[0].get('endReason')})")
     check(not page.errors, "2b: no JS errors" + ("" if not page.errors else ": " + "; ".join(page.errors)))
-with app(motion={"rate": 50}, permissions=PERM) as page:               # the road recording follows the same rule
+with app(motion={"rate": 50}, permissions=PERM) as page:               # the road recording's own record is not touched by pagehide
     page.evaluate(FOCUS); page.click('nav button[data-p="car"]'); page.click("#btnRoad"); page.evaluate("__mock.cruise = 90"); page.click("#btnConnect")
     wait(page, "document.getElementById('status').textContent.includes('trip running')"); wait(page, "RR.rowsThisTrip >= 5", 40000); page.evaluate("trip.km = 1")
     page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}))"); page.wait_for_timeout(800)
-    meta = page.evaluate("RR.trips().then(t => t[0])"); check(meta.get("endReason") == "closed" and meta.get("provisional") is True, f"2c: the road recording's own record carries the provisional end ({meta.get('endReason')})")
-    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))"); page.wait_for_timeout(800)
-    meta = page.evaluate("RR.trips().then(t => t[0])"); check("endReason" not in meta and "provisional" not in meta, "2c: and it is cleared again when the page comes back")
+    meta = page.evaluate("RR.trips().then(t => t[0])"); check("endReason" not in meta and "provisional" not in meta and page.evaluate(PENDING)["info"]["endReason"] == "closed", "2c: the snapshot carries the end; the recording's record does not")
 
 # ---------- 3. silence only LABELS (amended): the trip stays open, intervals are recorded, the end is labelled by the silence right before it ----------
 with app() as page:
