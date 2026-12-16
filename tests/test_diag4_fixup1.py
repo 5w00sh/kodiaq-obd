@@ -33,7 +33,7 @@ with app() as page:
     check(t is not None and t.get("endReason") == "stop", f"1: Stop button -> endReason 'stop' ({t and t.get('endReason')})")
     check(not page.errors, "1: no JS errors" + ("" if not page.errors else ": " + "; ".join(page.errors)))
 
-# ---------- 2. hidden / closed (amended: pagehide is PROVISIONAL, silence only labels) ----------
+# ---------- 2. hidden; pagehide ends nothing (silence only labels) ----------
 HIDE = "window.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange'))"
 CLOSE_LINK = "reader.read = () => Promise.resolve({done: true})"       # the serial port closes: the app's own 'Connection lost' path
 def wait_saved(page, t=40000):

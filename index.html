@@ -1420,13 +1420,14 @@ function saveTrip(end){
   h.push({date:new Date(trip.t0).toISOString(), miles:tripKm()/KM_PER_MILE, litres:trip.L, mpg:mpg(tripKm(),trip.L), km:+tripKm().toFixed(3), lPer100: tripKm() > 0.05 && trip.L > 0 ? +(trip.L/tripKm()*100).toFixed(3) : null, idleL:st.idleL,
           coldL:st.coldL, feat:tripFeatures(), // regenDuring (UNCHANGED since v6): true if a regen was detected at ANY time in this trip, by either source: dpf.tripRegen is set when a regen starts, dpf.active is true while one is running.
           // It says nothing about which source or how long. diag.4: regenRowsCar / regenRowsLearned count the stored 1 Hz road rows per source (0 / 0 when road mapping was off).
-          regenDuring:dpf.active || dpf.tripRegen, regenRowsCar:end.regenRowsCar || 0, regenRowsLearned:end.regenRowsLearned || 0, endReason:end.endReason || 'unknown', endEvidence:end.endEvidence || null, obdSilences:end.obdSilences || [], stops:tripStops.map(x=>({...x})), rr:RR.curId(), end:tripPausedAt || Date.now(),
+          regenDuring:dpf.active || dpf.tripRegen, regenRowsCar:end.regenRowsCar || 0, regenRowsLearned:end.regenRowsLearned || 0, endReason:end.endReason || 'unknown', endEvidence:end.endEvidence || null, obdSilences:end.obdSilences || [], stops:tripStops.map(x=>({...x})), rr:end.rr !== undefined ? end.rr : RR.curId(), end:tripPausedAt || Date.now(),
           ...(tg.km >= 0.3 ? {gpsKm:+tg.km.toFixed(2), ascent:Math.round(tg.ascent), descent:Math.round(tg.descent), route:simplifyRoute(tg.route, 15, 150).map(p=>[+p[0].toFixed(5), +p[1].toFixed(5), p[2]==null ? null : Math.round(p[2])]),
             spdErr:tg.spdN >= 10 ? +((tg.spdObd/tg.spdGps - 1)*100).toFixed(1) : null, overPct:tg.limS >= 20 ? +(tg.overS/tg.limS*100).toFixed(0) : null} : {}),
           ...FuelLedger.stampPrice(ledger(), price, Date.now()),          // v6.7.3: the price of the day travels with the journey (never recalculated from today's price)
           wx:tg.wx || null, hacc:st.hacc, hbrk:st.hbrk, per10:m.per10, idlePct:m.idlePct, hiPct:m.hiPct, coastPct:m.coastPct, score:m.score, scoreV:SCORE_V});
   tripsCache = h.slice(-300); RoadStore.captureOutlines([h.at(-1)]).catch(e=>log('Journey archive: '+e.message)); store.set('trips', tripsCache); saveSince(); store.set('bands', bands);
   renderLearned();
+  return h.at(-1).date;
 }
 
 
@@ -2009,7 +2010,8 @@ function recordTripEnd(cause, at){
   if (!tripOpen) return;
   const info = tripEndInfo(cause, at);
   if (dpf.active) logRegen(false);                      // engine stopped mid-regen = interrupted
-  RR.endTrip(info); saveTrip({...info, ...RR.tripRegenRows()}); trainModel(); store.set('idleBase', idleBase);      // RR.endTrip's synchronous part has already closed the last second
+  const rr = RR.curId(); RR.endTrip(info);                  // endTrip's synchronous part closes the last second and lets go of the recording: take its id first
+  const date = saveTrip({...info, ...RR.tripRegenRows(), rr}); if (date) RR.tripSaved(date); trainModel(); store.set('idleBase', idleBase);
   tripOpen = false; tripPausedAt = null; dpf.active = false; dpf.tripRegen = false; renderDpf(); renderLearned();
   log('Trip ended ('+info.endReason+')'); diagLog('Trip', 'ended: ' + info.endReason + ' (cause ' + cause + ', ' + pageState() + '; rpm ' + info.endEvidence.lastRpm + ', last OBD reply ' + (info.endEvidence.msSinceLastObdReply == null ? 'never' : info.endEvidence.msSinceLastObdReply + ' ms ago') + ')');
 }
@@ -2728,7 +2730,9 @@ const RR = (function(){
   const NOISE_UNITS = {dtMs: 'ms since the previous sample', ax: 'm/s²', ay: 'm/s²', az: 'm/s²', alpha: 'deg/s', beta: 'deg/s', gamma: 'deg/s', rpm: 'rpm', coolant: '°C'};
   const ROW_BYTES = 250;                                        // storage estimate per 1 Hz row
   const o = { CAP: 50e6, noiseMs: 33000, noiseSettle: 3, on: !!store.get('roadMap', false), listening: false, perm: 'ok', warn: '', sensorSeen: false, startedAt: 0, rowsThisTrip: 0, noiseDone: false };
-  let tripRg = {car: 0, lrn: 0};           // fix-up 1b (S5): regen rows of the whole trip, across mapping off/on
+  // fix-up 1b/1d (S5): regen rows of the whole trip, across mapping off/on, counted only once COMMITTED. A new object per trip: a late retry still credits its own trip; `date` is set when the summary is saved.
+  let tripRg = {car: 0, lrn: 0, date: null}, lastId = 0;
+  const closing = new Set();               // fix-up 1d: recordings that have ended but still hold unwritten data. Never appended to again; only retried.
   const regenIn = rows => ({car: rows.filter(r => r.regenSrc === 'car-8B').length, learned: rows.filter(r => r.regenSrc === 'learned').length});
   let db = null, cur = null, acc = null, gv = null, prev = null, idleSecs = 0, nz = null;
   // ---- v6.7.5-diag motion-sensor diagnostics (observation only: no behaviour change) ----
@@ -2784,18 +2788,21 @@ const RR = (function(){
   async function del(id){ await RoadStore.deleteJourney([id], []); }
   async function evict(){                                                                  // oldest trip first, never the one being recorded
     let tot = await totalBytes(), n = 0;
-    while (tot > o.CAP){ const t = (await trips()).filter(x => !cur || x.id !== cur.id); if (!t.length) break; await RoadStore.archiveTrip(t[0].id); tot = await totalBytes(); n++; }          // v6.2.0: moved to the durable archive, never discarded
+    while (tot > o.CAP){ const t = (await trips()).filter(x => (!cur || x.id !== cur.id) && ![...closing].some(c => c.id === x.id)); if (!t.length) break; await RoadStore.archiveTrip(t[0].id); tot = await totalBytes(); n++; }          // v6.2.0: moved to the durable archive, never discarded
     if (n){ o.warn = 'Storage cap reached: the '+n+' oldest road-data trip'+(n>1?'s were':' was')+' moved to the journey archive (kept, not deleted).'; try{ setStatusHint('Road data: oldest trip archived (storage cap)'); }catch{} }
   }
   let writer = Promise.resolve();                                                     // serialised: overlapping flushes could write the same chunk index twice
   function flush(force, before){          // before (seconds): write only rows older than that (fix-up 4: rows still inside a possible 2 s touch window stay in memory)
-    const c = cur;
-    if (!c) return writer;
+    for (const c of closing) flushRec(c, true).catch(() => {});
+    return cur ? flushRec(cur, force, before) : writer;
+  }
+  function flushRec(c, force, before){
     const write = async () => {
       let size = Math.max(0, c.chunk.length - (force ? 0 : 3));
       if (before != null) { let k = 0; while (k < size && c.chunk[k].t / 1000 < before) k++; size = k; }
-      if (!size && !(c.extra && c.n)) return;                                                            // (diag.4: with the end info set, the record is rewritten even when every row is already stored)
+      if (!size && !(c.extra && c.n)){ if (!c.chunk.length) closing.delete(c); return; }                 // (diag.4: with the end info set, the record is rewritten even when every row is already stored)
       await open();
+      if (closing.has(c) && c.n && !(await trips()).some(t => t.id === c.id)){ closing.delete(c); return; }   // deleted in the meantime: a retry must not bring it back
       const rows = c.chunk.slice(0, size), n = c.n + size;
       const tx = ST(['trips', 'chunks'], 'readwrite');
       if (size) tx.objectStore('chunks').put({tripId: c.id, i: c.ci, rows});
@@ -2804,14 +2811,23 @@ const RR = (function(){
       await done(tx);
       c.sCar = sCar; c.sLrn = sLrn; c.storedEnd = end;
       c.chunk.splice(0, size); if (size) c.ci++; c.n = n; c.bytes = n * ROW_BYTES;                 // only after the commit: a failed write keeps the rows in memory
+      if (!c.chunk.length) closing.delete(c);
+      if (g.car || g.learned) creditTrip(c.trip, g);
       store.set('roadHas', true); RoadStore.signal(); await evict(); view();
     };
     writer = writer.then(write, write);
     writer.catch(() => { o.warn = 'Could not save all road measurements. Check device storage and back up.'; view(); });
     return writer;
   }
+  // the trip's counts grow as its rows are committed; a summary already saved (and its outline) is brought up to date
+  function creditTrip(t, g){
+    t.car += g.car; t.lrn += g.learned; if (!t.date) return;
+    const h = store.get('trips', []), rec = h.find(x => x.date === t.date); if (!rec) return;
+    rec.regenRowsCar = t.car; rec.regenRowsLearned = t.lrn; store.set('trips', h); tripsCache = h.slice(-300); RoadStore.captureOutlines([rec]).catch(e => log('Journey archive: ' + e.message));
+  }
+  setInterval(() => { if (closing.size) flush(true).catch(() => {}); }, 5000);
   // fix-up 3 (G-E): when the page is hidden or going away, write the rows already completed (the trip stays open; nothing else changes). Android may kill a hidden tab, and rows are otherwise written only every 33 s.
-  const saveNow = () => { if (cur && cur.chunk.length) flush(true, secNow() - 2).catch(() => {}); };          // fix-up 4: only seconds already past the 2 s touch window, so a tap after resuming can still flag the newest rows
+  const saveNow = () => { if (closing.size || (cur && cur.chunk.length)) flush(true, secNow() - 2).catch(() => {}); };          // fix-up 4: only seconds already past the 2 s touch window, so a tap after resuming can still flag the newest rows
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); }); window.addEventListener('pagehide', saveNow);
   const recording = () => o.on && running && !demo && tripOpen;
   function second(){
@@ -2839,8 +2855,8 @@ const RR = (function(){
     addRow(row);
   }
   function addRow(row){
-    if (!cur){ cur = {id: Date.now(), start: row.t, end: row.t, n: 0, bytes: 0, chunk: [], ci: 0, rgCar: 0, rgLrn: 0, sCar: 0, sLrn: 0, storedEnd: row.t, extra: null}; o.rowsThisTrip = 0; o.gapRows = 0; o.noiseDone = false; }
-    cur.chunk.push(row); cur.end = row.t; o.rowsThisTrip++; if (row.regenSrc === 'car-8B'){ cur.rgCar++; tripRg.car++; } else if (row.regenSrc === 'learned'){ cur.rgLrn++; tripRg.lrn++; } lastSec = row.t / 1000; if (row.motion) o.gapRows++;
+    if (!cur){ cur = {id: lastId = Math.max(Date.now(), lastId + 1), trip: tripRg, start: row.t, end: row.t, n: 0, bytes: 0, chunk: [], ci: 0, sCar: 0, sLrn: 0, storedEnd: row.t, extra: null}; o.rowsThisTrip = 0; o.gapRows = 0; o.noiseDone = false; }
+    cur.chunk.push(row); cur.end = row.t; o.rowsThisTrip++; lastSec = row.t / 1000; if (row.motion) o.gapRows++;
     if (cur.chunk.length >= 33) flush().catch(()=>{}); else view();
   }
   // ---- diag.3: a row for every recorded second even without motion data, so route and speed survive and the gap is explicit. Nothing is carried over: old GPS / OBD values stay empty. ----
@@ -2926,10 +2942,14 @@ const RR = (function(){
     el.replaceChildren(...txt.split('\n').map(l => { const d = document.createElement('div'); d.textContent = l; return d; }));
   };
   setInterval(diag, 1000);
-  // diag.4: endTrip(info) is async, but everything up to its first await (closing the last second) runs synchronously: recordTripEnd() reads tripRegenRows() right after the call.
-  function newTrip(){ tripRg = {car: 0, lrn: 0}; }
+  // fix-up 1d (S5): endTrip() lets go of the recording BEFORE its first await, so whatever happens to the writes, the next row starts a new recording. Unwritten rows wait in `closing`.
+  function newTrip(){ tripRg = {car: 0, lrn: 0, date: null}; }
   const tripRegenRows = () => ({regenRowsCar: tripRg.car, regenRowsLearned: tripRg.lrn});
-  async function endTrip(info){ if (!cur) { RoadWaves.reset(); o.noiseDone = false; return; } const c = cur; if (acc) second(); c.extra = {...(info || {})}; const tail = RoadWaves.take(true); if (tail.length && c.chunk.length){ const row = c.chunk.at(-1); row.waveforms = (row.waveforms || []).concat(tail); } RoadWaves.reset(); acc = null; await flush(true); if (cur === c) cur = null; beatFrom = 0; o.rowsThisTrip = 0; o.noiseDone = false; view(); }
+  const tripSaved = date => { tripRg.date = date; };
+  async function endTrip(info){ if (!cur) { RoadWaves.reset(); o.noiseDone = false; return; } const c = cur; if (acc) second(); c.extra = {...(info || {})}; const tail = RoadWaves.take(true); if (tail.length && c.chunk.length){ const row = c.chunk.at(-1); row.waveforms = (row.waveforms || []).concat(tail); } RoadWaves.reset(); acc = null;
+    cur = null; closing.add(c); beatFrom = 0; o.rowsThisTrip = 0; o.noiseDone = false;
+    try{ await flushRec(c, true); }catch{}                               // the warning is shown by flushRec; the retry timer keeps trying
+    view(); }
   // ---- export (CSV + JSON). Contains GPS locations: always confirmed first. ----
   const csvOf = list => [['trip', ...ROW_COLS].join(',')].concat(list.flatMap(t => t.rows.map(r => [t.id, ...ROW_COLS.map(c => csvCellSafe(r[c]))].join(',')))).join('\n') + '\n';
   async function exportTrips(ids, label){
@@ -2965,7 +2985,7 @@ const RR = (function(){
     $('btnRoadAll').disabled = !list.length; $('btnRoadDel').disabled = !list.length && !noise.length;
     $('roadTrips').innerHTML = list.slice(-8).reverse().map(t => { const d = new Date(t.start); return '<div class="rtrip" data-id="'+t.id+'">' + d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}) + ' ' + d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) + ' · ' + Math.round((t.end - t.start) / 60000) + ' min · ' + t.n + ' rows <button class="rmap" data-id="'+t.id+'">View on map</button> <button class="rexp" data-id="'+t.id+'">Export</button> <button class="rdel" data-id="'+t.id+'">Delete</button></div>'; }).join('');
   }
-  const api = Object.assign(o, { diag: D, sync, askPerm, setIntent, SCHEMA, UNITS, endTrip, newTrip, tripRegenRows, flush, trips, rows, noises, totalBytes, del, exportTrips, view, csvOf, rowsFor, ROW_COLS, curId: () => cur ? cur.id : null, beat, focusBack, banner,
+  const api = Object.assign(o, { diag: D, sync, askPerm, setIntent, SCHEMA, UNITS, endTrip, newTrip, tripRegenRows, tripSaved, flush, trips, rows, noises, totalBytes, del, exportTrips, view, csvOf, rowsFor, ROW_COLS, curId: () => cur ? cur.id : null, beat, focusBack, banner,
     clearAll: async () => { await open(); await RoadStore.deleteJourney((await trips()).map(t => t.id), []); const t = ST('noise', 'readwrite'); t.objectStore('noise').clear(); await done(t); o.warn = ''; view(); },
     put: async (id, start, rowsArr) => { store.set('roadHas', true); await open(); const t = ST(['trips', 'chunks'], 'readwrite'); t.objectStore('chunks').put({tripId: id, i: 0, rows: rowsArr}); t.objectStore('trips').put({id, start, end: rowsArr.length ? rowsArr[rowsArr.length-1].t : start, n: rowsArr.length, bytes: rowsArr.length * ROW_BYTES, rr: 1}); await done(t); await evict(); view(); } });
   return api;
@@ -2980,6 +3000,8 @@ $('btnRoadDel').onclick = async ()=>{ if (!confirm('Delete recent recorder data?
 $('roadTrips').addEventListener('click', async e=>{ const b = e.target.closest('button'); if (!b) return; const id = +b.dataset.id;
   if (b.classList.contains('rmap')) MapUI.openRoad(id); else if (b.classList.contains('rexp')) RR.exportTrips([id], String(id)); else if (b.classList.contains('rdel') && confirm('Delete this trip\'s road data?')){ await RR.del(id); RR.view(); } });
 RR.view(); if (RR.on) RR.sync();
+// fix-up 1d: fix-up 1b kept a recovery snapshot under this key; the feature is gone, so a leftover is removed (the exact key only, and not from simulation mode).
+if (!SIM && localStorage.getItem('kobd_tripPending') !== null){ localStorage.removeItem('kobd_tripPending'); log('Removed leftover recovery data from an earlier build'); }
 if (!store.get('outlineSeeded', false) && tripsCache.length){ RoadStore.captureOutlines(tripsCache).then(()=>store.set('outlineSeeded', true)).catch(e=>log('Journey archive: '+e.message)); }
 
 // ---------- trip map (v6.1.6): vendored Leaflet (vendor/), OSM tiles when online, route outline offline. Raw roughness = uncalibrated accel RMS. ----------

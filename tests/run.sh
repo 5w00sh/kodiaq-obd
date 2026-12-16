@@ -58,6 +58,7 @@ python3 test_diag4_fixup1.py
 python3 test_diag4_boundaries.py
 python3 test_diag4_fixup1b.py
 python3 test_diag4_fixup1c.py
+python3 test_diag4_fixup1d.py
 python3 test_diag4_inherited_xfail.py
 python3 test_map.py
 python3 test_v617.py

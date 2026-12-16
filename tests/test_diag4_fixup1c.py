@@ -56,5 +56,5 @@ with app() as a:
     check(not a.errors and not errs, f"two pages: no JS errors {a.errors + errs}")
 
 src = (here / "index.html").read_text(encoding="utf-8")
-check(not [w for w in ("tripPending", "provisional", "recoverPendingTrip", "RR.recover", "recovered=true") if w in src], "no recovery code is left")
+check(not [w for w in ("snapshotTripEnd", "provisional", "recoverPendingTrip", "RR.recover", "recovered=true") if w in src], "no recovery code is left")
 print("RESULT", "ALL OK" if not FAILS else f"{len(FAILS)} FAILED"); sys.exit(1 if FAILS else 0)
