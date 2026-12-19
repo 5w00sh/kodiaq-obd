@@ -1,4 +1,4 @@
-"""v6.7.5-diag.4 fix-up 1d: a failed or retried road write never lets the next drive reuse the previous recording (S5), counts hold committed rows only, and the orphaned
+"""v6.7.5-diag.4 fix-up 1d: a failed road write never lets the next drive reuse the previous recording (S5), counts hold committed rows only, and the orphaned
 kobd_tripPending key from fix-up 1b is removed at startup. Synthetic only: mock adapter, mock motion, no coordinates."""
 import json, os, sys
 os.environ.setdefault('KEEP_GOING', '1')
@@ -25,12 +25,12 @@ FAIL = """(() => { const put = IDBObjectStore.prototype.put; window.__failNext =
 STORE = """(async () => { const o = {}; for (const m of await RR.trips()) o[m.id] = {meta: m, t: (await RR.rows(m.id)).map(r => r.t).sort(), car: (await RR.rows(m.id)).filter(r => r.regenSrc === 'car-8B').length}; return o; })()"""
 def no_errors(page, tag): check(not page.errors, f"{tag}: no JS errors or unhandled rejections" + ("" if not page.errors else ": " + "; ".join(page.errors)))
 
-# ---------- a failed metadata-only write, then a successful retry, then the next drive ----------
+# ---------- a failed metadata-only write, then the next drive ----------
 with app(motion={"rate": 50}, permissions=PERM) as page:
-    page.evaluate(FAIL); start(page, 6); page.evaluate("RR.flush(true)"); page.evaluate("__failNext = 1"); stop(page); page.wait_for_timeout(7000)
+    page.evaluate(FAIL); start(page, 6); page.evaluate("RR.flush(true)"); page.evaluate("__failNext = 1"); stop(page)
     check(page.evaluate("__aborts") == 1, "S5a setup: one end-of-trip write was aborted")
     one = page.evaluate(STORE); id1 = str(trips(page)[0]["rr"])
-    check(len(one) == 1 and one[id1]["meta"].get("endReason") == "stop", f"S5a: the retry stored the end of the first recording ({[m['meta'].get('endReason') for m in one.values()]})")
+    check(len(one) == 1 and "endReason" not in one[id1]["meta"] and trips(page)[0]["endReason"] == "stop", "S5a: the failed write is not retried (fix-up 1e); the summary still has the end")
     start(page, 4); stop(page); h = trips(page); two = page.evaluate(STORE)
     check(len(h) == 2 and h[0]["rr"] != h[1]["rr"] and len(two) == 2, f"S5a: the next drive has its own recording ({[t.get('rr') for t in h]}, {len(two)} stored)")
     check(two[id1]["t"] == one[id1]["t"] and two[id1]["meta"] == one[id1]["meta"], f"S5a: the first recording is unchanged by the second drive ({len(one[id1]['t'])} -> {len(two[id1]['t'])} rows)")
@@ -45,9 +45,6 @@ with app(motion={"rate": 50}, permissions=PERM) as page:
     check(t["regenRowsCar"] == committed and out[0]["regenRowsCar"] == committed, f"S5b: summary and outline count committed rows only ({t['regenRowsCar']}, {out[0]['regenRowsCar']} vs {committed})")
     start(page, 4); stop(page); h = trips(page); s2 = page.evaluate(STORE)
     check(len(h) == 2 and str(h[1]["rr"]) != id1 and s2[id1]["t"] == s[id1]["t"], f"S5b: the next drive has its own recording; the first is not appended to ({[x.get('rr') for x in h]})")
-    page.evaluate("__failId = null"); page.wait_for_timeout(8000); s3 = page.evaluate(STORE); h = trips(page); out = {o["date"]: o for o in page.evaluate("RoadStore.all('outlines')")}
-    check(len(s3[id1]["t"]) > len(s[id1]["t"]) and s3[id1]["meta"].get("endReason") == "stop", f"S5b: the kept rows are written once storage works again ({len(s[id1]['t'])} -> {len(s3[id1]['t'])})")
-    check(h[0]["regenRowsCar"] == s3[id1]["car"] == out[h[0]["date"]]["regenRowsCar"] and s3[id1]["car"] > committed, f"S5b: and summary and outline follow ({h[0]['regenRowsCar']}, {s3[id1]['car']})")
     no_errors(page, "S5b")
 
 # ---------- the orphaned fix-up 1b key ----------

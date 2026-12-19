@@ -37,6 +37,33 @@ const RoadPrivacy = (() => {
   const inside = (z, p) => metres(z, p) <= z.radius + (Number.isFinite(p.acc) ? Math.min(p.acc, 50) : 0);
   // rows that may leave the device: anything inside a private place (plus the GPS error margin) is dropped. Returns a NEW array; the input is never modified.
   function scrubRows(rows, zones) { if (!zones || !zones.length) return rows.slice(); return rows.filter(r => !(Number.isFinite(r.lat) && Number.isFinite(r.lon)) || !zones.some(z => inside(z, {lat: r.lat, lon: r.lon, acc: r.acc}))); }
+  // ---- what may leave the device (road export): documented fields with the right type only. Anything else, whoever wrote it, is left out. Copies; the input is never modified. ----
+  const num = v => typeof v === 'number' && Number.isFinite(v), int = v => Number.isSafeInteger(v), bool = v => typeof v === 'boolean';
+  const oneOf = (...l) => v => l.includes(v), iso = v => typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(v), orNull = f => v => v === null || f(v);
+  let left = 0;          // fields left out by the allowlist since resetLeftOut() (counted for ONE log line per export)
+  const pick = (o, spec, skip) => { const out = {}; if (o && typeof o === 'object') for (const k of Object.keys(o)){ if (o[k] === undefined) continue; if (Object.prototype.hasOwnProperty.call(spec, k)){ const s = spec[k], v = typeof s === 'function' ? (s(o[k]) ? o[k] : undefined) : s.make(o[k]); if (v !== undefined) out[k] = v; else left++; } else if (!skip || !skip.includes(k)) left++; } return out; };
+  const object = spec => ({make: v => v && typeof v === 'object' && !Array.isArray(v) ? pick(v, spec) : undefined});
+  const list = spec => ({make: v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object').map(x => pick(x, spec)) : undefined});
+  const SRC = orNull(oneOf('car-8B', 'learned'));
+  const EVIDENCE = {lastRpm: orNull(num), lastSpeedKmh: orNull(num), msSinceLastObdReply: orNull(num), lastVoltage: orNull(num), regenAtEnd: bool, regenSrcAtEnd: SRC, rpmLowWindowS: num, rpmUnreadMaxGapS: num};
+  const RECORD = {id: int, start: num, end: num, n: int, bytes: num, rr: oneOf(1), revision: int, imported: bool, regenRowsCar: int, regenRowsLearned: int,
+    endReason: oneOf('stop', 'hidden', 'obd-lost', 'rpm-low-timeout', 'no-rpm-timeout', 'unknown'), endEvidence: object(EVIDENCE),
+    obdSilences: list({start: iso, end: iso, secs: num, open: bool}), droppedRows: object({count: int, at: iso})};
+  const COLS = ['epochMs', 'ax', 'ay', 'az'];
+  const waves = {make: v => Array.isArray(v) ? v.filter(w => w && num(w.t) && Array.isArray(w.samples)).map(w => ({t: w.t, cols: COLS.slice(), samples: w.samples.filter(s => Array.isArray(s) && s.length === 4 && s.every(num)).map(s => s.slice())})) : undefined};
+  const ROW = {t: num, n: num, touched: bool, motion: oneOf('unavailable'), reason: oneOf('unfocused', 'hidden', 'none'), fsrc: oneOf('obd-pid5E', 'obd-pid9D', 'estimate'), regen: oneOf(1), regenSrc: oneOf('car-8B', 'learned'),
+    roadName: v => typeof v === 'string' && v.length <= 120, waveforms: waves};
+  for (const k of ['lat', 'lon', 'acc', 'speed', 'rpm', 'vRms', 'vPp', 'jerkMax', 'rollRms', 'pitchRms', 'yawRms', 'gx', 'gy', 'gz', 'lph', 'fcal', 'coolant', 'alt']) ROW[k] = orNull(num);
+  const exportRecord = m => pick(m, RECORD);
+  function exportRow(r){          // null = a row that cannot be placed in time
+    const out = pick(r, ROW); if (!num(out.t)) return null;
+    if (!num(out.lat) || !num(out.lon)){ if ('lat' in out) out.lat = null; if ('lon' in out) out.lon = null; if ('alt' in out) out.alt = null; delete out.roadName; }          // half a position cannot be checked against a private place
+    if (out.regen !== 1) delete out.regenSrc;
+    return out;
+  }
+  const exportNoise = n => { const out = pick(n, {id: int, t: num, tripId: orNull(int), rpm: orNull(num), coolant: orNull(num), n: num, bytes: num}, ['cols', 'data']);
+    if (n && Array.isArray(n.data)){ out.cols = 'dtMs,ax,ay,az,alpha,beta,gamma'; out.data = n.data.every(num) ? n.data.slice() : []; } return out; };
+
   // ---- persisted state (adapter = {get, set}), default ON ----
   let adapter = null, state = {enabled: true, auto: [], manual: [], dismissed: []};
   function init(a) { adapter = a || null; let s = null; try { s = adapter && adapter.get ? adapter.get() : null; } catch {} state = {enabled: true, auto: [], manual: [], dismissed: [], ...(s && typeof s === 'object' ? s : {})}; return state; }
@@ -47,6 +74,6 @@ const RoadPrivacy = (() => {
   function addManual(lat, lon, radius = DEFAULTS.radiusM) { if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null; const z = {id: 'manual:' + Date.now().toString(36), lat: +lat.toFixed(5), lon: +lon.toFixed(5), radius: Math.max(50, Math.min(2000, radius)), auto: false}; state.manual.push(z); save(); return z; }
   function remove(id) { if (id.startsWith('manual:')) state.manual = state.manual.filter(z => z.id !== id); else if (!state.dismissed.includes(id)) state.dismissed.push(id); save(); }
   const info = () => ({enabled: state.enabled, zones: zones(), detected: state.auto.length});
-  return {SERVICES, NOTE, DEFAULTS, suggest, inside, scrubRows, init, zones, refreshAuto, setEnabled, addManual, remove, info};
+  return {SERVICES, NOTE, DEFAULTS, exportRecord, exportRow, exportNoise, resetLeftOut: () => { left = 0; }, leftOut: () => left, suggest, inside, scrubRows, init, zones, refreshAuto, setEnabled, addManual, remove, info};
 })();
 if (typeof module !== 'undefined') module.exports = RoadPrivacy;

@@ -19,14 +19,4 @@ with app() as page:
     check(seen[0] == "car-8B", f"setup: the old trip's 8B reading is there ({seen[0]})")
     xfail(seen[1] is None, "a_previous_trips_8B_reading_must_not_label_the_next_trips_rows")
 
-with app() as page:
-    r = page.evaluate("""async () => { const b = await RoadStore.backup(), {sha256, ...data} = b, t = Date.now() - 60000;
-        data.stores.trips = [{id: t, start: t, end: t, n: 1, bytes: 250, rr: 1, endEvidence: {lastRpm: 800, extra: 'SYNTHETIC-MARKER-A'}, obdSilences: [{extra: 'SYNTHETIC-MARKER-B'}]}];
-        data.stores.chunks = [{tripId: t, i: 0, rows: [{t, regenSrc: 'SYNTHETIC-MARKER-C'}]}];
-        const text = JSON.stringify(data), h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), x => x.toString(16).padStart(2, '0')).join('');
-        await RoadStore.restore({...data, sha256: h}); window.confirm = () => true; window.__exports = []; const ok = await RR.exportTrips(null, 'x');
-        return {ok, text: window.__exports.map(f => f.text).join('')}; }""")
-    check(r["ok"] is True and '"lastRpm":800' in r["text"], "setup: the restored recording is exported")
-    xfail("SYNTHETIC-MARKER" not in r["text"], "export_must_only_carry_the_documented_fields_of_restored_records")
-
 sys.exit(1 if FAILS else 0)
